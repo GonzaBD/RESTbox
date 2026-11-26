@@ -1,0 +1,50 @@
+import { useSettings } from '../stores/settings';
+
+function base() { return (useSettings.getState().serverUrl || 'http://localhost:3000').replace(/\/$/, ''); }
+
+async function request(path: string, opts: any = {}) {
+  const token = localStorage.getItem('accessToken');
+  const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const res = await fetch(base() + path, { ...opts, headers });
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const j = await res.json(); msg = j?.error?.message || msg; } catch {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+export const remoteApi = {
+  login: (email: string, password: string) => request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  register: (email: string, password: string, name?: string) => request('/auth/register', { method: 'POST', body: JSON.stringify({ email, password, name }) }),
+  refresh: (refreshToken: string) => request('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) }),
+  me: () => request('/auth/me'),
+  listOrgs: () => request('/organizations'),
+  createOrg: (data: any) => request('/organizations', { method: 'POST', body: JSON.stringify(data) }),
+  getOrg: (id: string) => request('/organizations/' + id),
+  listOrgMembers: (id: string) => request('/organizations/' + id + '/members'),
+  inviteOrgMember: (id: string, data: any) => request('/organizations/' + id + '/invite', { method: 'POST', body: JSON.stringify(data) }),
+  removeOrgMember: (id: string, userId: string) => request('/organizations/' + id + '/members/' + userId, { method: 'DELETE' }),
+  listWorkspaces: (orgId: string) => request('/workspaces/org/' + orgId),
+  listMyWorkspaces: () => request('/workspaces/mine'),
+  createWorkspace: (data: any) => request('/workspaces', { method: 'POST', body: JSON.stringify(data) }),
+  listCollections: (wsId: string) => request('/collections/workspace/' + wsId),
+  getCollection: (id: string) => request('/collections/' + id),
+  createCollection: (data: any) => request('/collections', { method: 'POST', body: JSON.stringify(data) }),
+  updateCollection: (id: string, data: any) => request('/collections/' + id, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteCollection: (id: string) => request('/collections/' + id, { method: 'DELETE' }),
+  listEnvironments: (wsId: string) => request('/environments/workspace/' + wsId),
+  createEnvironment: (data: any) => request('/environments', { method: 'POST', body: JSON.stringify(data) }),
+  activity: (wsId: string) => request('/activity/workspace/' + wsId),
+};
+
+export function setTokens(access: string, refresh: string) {
+  localStorage.setItem('accessToken', access);
+  localStorage.setItem('refreshToken', refresh);
+}
+export function clearTokens() {
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+}
+export function getRefreshToken() { return localStorage.getItem('refreshToken'); }

@@ -1,0 +1,411 @@
+import { useState, useEffect } from 'react';
+import { Input, Select, Button, Tabs, Space, message, Modal } from 'antd';
+import { Send, Save } from 'lucide-react';
+import Editor from '@monaco-editor/react';
+import { useTabs } from '../stores/tabs';
+import { useCollections } from '../stores/collections';
+import { useEnvironments } from '../stores/environments';
+import { resolveRequest } from '../utils/variables';
+import { parseCurl, requestToCurl } from '../services/importExport';
+import { runScript } from '../services/scripting';
+import { genCode } from '../services/codegen';
+import KVEditor from './KVEditor';
+import type { ApiRequest } from '../types/models';
+
+const METHODS = ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'];
+const methodColor = (m: string) => {
+  const u = (m || '').toUpperCase();
+  if (u === 'GET') return '#52c41a';
+  if (u === 'POST') return '#faad14';
+  if (u === 'PUT') return '#1890ff';
+  if (u === 'PATCH') return '#722ed1';
+  if (u === 'DELETE') return '#ff4d4f';
+  return '#8c8c8c';
+};
+
+export default function RequestEditor({ tabId }: { tabId: string }) {
+  const tab = useTabs(s => s.tabs.find(t => t.id === tabId));
+  const updateRequest = useTabs(s => s.updateRequest);
+  const setResponse = useTabs(s => s.setResponse);
+  const collections = useCollections(s => s.collections);
+  const addRequest = useCollections(s => s.addRequest);
+  const updateSaved = useCollections(s => s.updateRequest);
+
+  const [sending, setSending] = useState(false);
+  const [bodyType, setBodyType] = useState(tab?.request.body.type || 'none');
+  const [authType, setAuthType] = useState(tab?.request.auth.type || 'none');
+  const [saveModal, setSaveModal] = useState(false);
+  const [saveCollId, setSaveCollId] = useState<string | undefined>(undefined);
+  const [saveName, setSaveName] = useState('');
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeLang, setCodeLang] = useState('curl');
+  const [showAutoHeaders, setShowAutoHeaders] = useState(true);
+  const [autoBuilt, setAutoBuilt] = useState<any>(null);
+
+  useEffect(() => {
+    if (tab) {
+      setBodyType(tab.request.body.type || 'none');
+      setAuthType(tab.request.auth.type || 'none');
+    }
+  }, [tab?.request.id]);
+
+  useEffect(() => {
+    if (!showAutoHeaders) { setAutoBuilt(null); return; }
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        if (!tab) return;
+        const built = await window.api.request.build(tab.request);
+        if (!cancelled) setAutoBuilt(built);
+      } catch {}
+    }, 200);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [tab, showAutoHeaders]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); handleSend(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); handleSave(); }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [tabId]);
+
+  if (!tab) return null;
+  const r = tab.request;
+
+  const setField = (patch: Partial<ApiRequest>) => updateRequest(tabId, patch);
+
+  const handleSend = async () => {
+    setSending(true);
+    try {
+      const coll = r.collectionId ? useCollections.getState().collections.find(c => c.id === r.collectionId) : undefined;
+      const envStore = useEnvironments.getState();
+      // auto-activate first environment if none active
+      if (!envStore.activeId && envStore.environments.length > 0) {
+        envStore.setActive(envStore.environments[0].id);
+      }
+      const globals = envStore.globals;
+      const environment = envStore.active()?.variables || [];
+      const collection = coll?.variables || [];
+      const workingReq = JSON.parse(JSON.stringify(r));
+      const ctx: any = { globals, environment, collection, request: workingReq, tests: [], logs: [] };
+
+      if (r.preScript && r.preScript.trim()) {
+        runScript(r.preScript, ctx);
+      }
+
+      const scope = { globals, environment, collection, local: [], temp: [] };
+      const resolved = resolveRequest(workingReq, scope);
+      // detect unresolved variables
+      const unresolved = (resolved.url || '').match(/\{\{\s*[^}]+\s*\}\}/g);
+      if (unresolved) {
+        message.warning('Unresolved variables: ' + unresolved.join(', ') + '. Activate an environment containing them.');
+      }
+      console.log('Resolved URL:', resolved.url, 'activeEnv:', envStore.active()?.name);
+      const res = await window.api.http.send(resolved);
+      ctx.response = res;
+      if (r.postScript && r.postScript.trim()) {
+        runScript(r.postScript, ctx);
+      }
+      res.tests = ctx.tests;
+      res.logs = ctx.logs;
+
+      envStore.setGlobals(globals);
+      const activeEnv = envStore.active();
+      if (activeEnv) envStore.updateVars(activeEnv.id, environment);
+      if (coll) useCollections.getState().updateCollection(coll.id, { variables: collection });
+
+      setResponse(tabId, res);
+      // history
+      const { useHistory } = await import('../stores/history');
+      useHistory.getState().add({
+        method: r.method,
+        url: r.url,
+        status: res.status,
+        duration: res.duration,
+        size: res.size,
+        timestamp: res.timestamp,
+        request: JSON.parse(JSON.stringify(r)),
+        response: res,
+      });
+    } catch (e: any) {
+      message.error(e?.message || 'Request failed');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSave = () => {
+    setSaveName(r.name);
+    setSaveModal(true);
+  };
+
+  const doSave = () => {
+    if (r.collectionId) {
+      updateSaved(r.id, { ...r, name: saveName });
+      message.success('Guardado');
+      setSaveModal(false);
+    } else {
+      if (!saveCollId) { message.warning('Select a collection'); return; }
+      const nr = addRequest({ ...r, name: saveName, collectionId: saveCollId });
+      setField({ id: nr.id, collectionId: nr.collectionId, name: nr.name });
+      message.success('Guardado en colección');
+      setSaveModal(false);
+    }
+  };
+
+  const bodyContent = () => {
+    const bt = bodyType;
+    if (bt === 'none') return <div style={{ color: '#888', padding: 8 }}>No body</div>;
+    if (bt === 'form' || bt === 'multipart') {
+      const field = bt === 'form' ? 'form' : 'multipart';
+      const rows = (r.body as any)[field] || [];
+      return (
+        <KVEditor
+          rows={rows}
+          onChange={(rows) => setField({ body: { ...r.body, [field]: rows } as any })}
+          showType={bt === 'multipart'}
+          typeOptions={[{ label: 'Text', value: 'text' }, { label: 'File', value: 'file' }]}
+        />
+      );
+    }
+    if (bt === 'binary') {
+      return (
+        <div>
+          <Button onClick={async () => {
+            const p = await window.api.dialog.openFile({ properties: ['openFile'] });
+            if (p && p[0]) setField({ body: { type: 'binary', binary: { filePath: p[0] } } });
+          }}>Select file</Button>
+          <div style={{ marginTop: 8, color: '#888' }}>{r.body.binary?.filePath || 'No file selected'}</div>
+        </div>
+      );
+    }
+    // raw editors
+    const lang = bt === 'json' ? 'json' : bt === 'xml' ? 'xml' : bt === 'html' ? 'html' : bt === 'js' ? 'javascript' : 'plaintext';
+    return (
+      <Editor
+        height="300px"
+        language={lang}
+        theme="vs-dark"
+        value={r.body.raw || ''}
+        onChange={(v) => setField({ body: { ...r.body, raw: v || '' } })}
+        options={{ minimap: { enabled: false }, fontSize: 13 }}
+      />
+    );
+  };
+
+  const authContent = () => {
+    const a = r.auth || { type: 'none' };
+    const setAuth = (patch: any) => setField({ auth: { ...a, ...patch } });
+    switch (authType) {
+      case 'basic':
+        return (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Input placeholder="Usuario" value={a.username || ''} onChange={e => setAuth({ username: e.target.value })} />
+            <Input.Password placeholder="Contraseña" value={a.password || ''} onChange={e => setAuth({ password: e.target.value })} />
+          </Space>
+        );
+      case 'bearer':
+      case 'jwt':
+        return <Input placeholder="Token" value={a.token || ''} onChange={e => setAuth({ token: e.target.value })} />;
+      case 'apikey':
+        return (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Input placeholder="Clave" value={a.key || ''} onChange={e => setAuth({ key: e.target.value })} />
+            <Input placeholder="Valor" value={a.value || ''} onChange={e => setAuth({ value: e.target.value })} />
+            <Select value={a.in || 'header'} onChange={v => setAuth({ in: v })} options={[{value:'header',label:'Cabecera'},{value:'query',label:'Parámetros de consulta'}]} />
+          </Space>
+        );
+      case 'custom':
+        return <Input placeholder="Authorization header value" value={a.header || ''} onChange={e => setAuth({ header: e.target.value })} />;
+      default:
+        return <div style={{ color: '#888' }}>No auth</div>;
+    }
+  };
+
+  return (
+    <div>
+      {/* Top bar */}
+      <Space style={{ width: '100%', marginBottom: 8 }} wrap>
+        <Select value={r.method} onChange={v => setField({ method: v })} options={METHODS.map(m => ({ value: m, label: <span style={{ color: methodColor(m), fontWeight: 600 }}>{m}</span> }))} style={{ width: 90 }} />
+        <Input
+          value={r.url}
+          onChange={e => setField({ url: e.target.value })}
+          placeholder="https://api.example.com/endpoint"
+          style={{ flex: 1, minWidth: 200 }}
+          onPressEnter={handleSend}
+        />
+        <Button type="primary" icon={<Send size={14} />} loading={sending} onClick={handleSend}>Send</Button>
+        <Button icon={<Save size={14} />} onClick={handleSave}>Save</Button>
+        <Button size="small" onClick={() => {
+          const curl = prompt('Paste cURL command');
+          if (curl) {
+            const parsed = parseCurl(curl);
+            setField(parsed);
+            if (parsed.body?.type) setBodyType(parsed.body.type);
+            if (parsed.auth?.type) setAuthType(parsed.auth.type);
+            message.success('Imported cURL');
+          }
+        }}>Import cURL</Button>
+        <Button size="small" onClick={() => {
+          navigator.clipboard.writeText(requestToCurl(r));
+          message.success('cURL copied');
+        }}>Copy as cURL</Button>
+        <Button size="small" onClick={() => setCodeOpen(true)}>Code</Button>
+      </Space>
+      <Input
+        value={r.name}
+        onChange={e => setField({ name: e.target.value })}
+        placeholder="Nombre de la petición"
+        size="small"
+        style={{ marginBottom: 8, maxWidth: 300 }}
+      />
+
+      <Tabs
+        items={[
+          {
+            key: 'pathParams',
+            label: `Ruta${(r.pathParams || []).length ? ' (' + (r.pathParams || []).filter((p:any)=>p.enabled!==false&&p.key).length + ')' : ''}`,
+            children: (
+              <KVEditor
+                rows={r.pathParams || []}
+                onChange={(rows) => setField({ pathParams: rows })}
+              />
+            ),
+          },
+          {
+            key: 'params',
+            label: `Parámetros${(r.params || []).filter((p:any)=>p.enabled!==false&&p.key).length ? ' (' + (r.params || []).filter((p:any)=>p.enabled!==false&&p.key).length + ')' : ''}`,
+            children: (
+              <KVEditor
+                rows={r.params || []}
+                onChange={(rows) => setField({ params: rows })}
+              />
+            ),
+          },
+          {
+            key: 'headers',
+            label: `Cabeceras${(r.headers || []).filter((h:any)=>h.enabled!==false&&h.key).length ? ' (' + (r.headers || []).filter((h:any)=>h.enabled!==false&&h.key).length + ')' : ''}`,
+            children: (
+              <div>
+                <KVEditor
+                  rows={r.headers || []}
+                  onChange={(rows) => setField({ headers: rows })}
+                />
+                <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <label style={{ fontSize: 12 }}>
+                    <input type="checkbox" checked={showAutoHeaders} onChange={e => setShowAutoHeaders(e.target.checked)} /> Show auto-generated headers
+                  </label>
+                </div>
+                {showAutoHeaders && autoBuilt && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>Auto-generated</div>
+                    <table style={{ width: '100%', fontSize: 11, borderCollapse: 'collapse' }}>
+                      <tbody>
+                        {(autoBuilt.autoHeaders || []).map((a: any, i: number) => (
+                          <tr key={'a'+i}><td style={{ padding: '2px 4px', color: '#888' }}>{a.key}</td><td style={{ padding: '2px 4px' }}>{a.value}</td><td style={{ padding: '2px 4px', color: '#52c41a' }}>auto</td></tr>
+                        ))}
+                        {(autoBuilt.transportHeaders || []).map((a: any, i: number) => (
+                          <tr key={'t'+i}><td style={{ padding: '2px 4px', color: '#888' }}>{a.key}</td><td style={{ padding: '2px 4px' }}>{a.value}</td><td style={{ padding: '2px 4px', color: '#1890ff' }}>transport</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ),
+          },
+          {
+            key: 'body',
+            label: 'Cuerpo',
+            children: (
+              <div>
+                <Select
+                  value={bodyType}
+                  onChange={(v) => { setBodyType(v); setField({ body: { ...r.body, type: v } }); }}
+                  options={[
+                    { value: 'none', label: 'Ninguno' },
+                    { value: 'raw', label: 'Crudo' },
+                    { value: 'json', label: 'JSON' },
+                    { value: 'xml', label: 'XML' },
+                    { value: 'text', label: 'Texto' },
+                    { value: 'html', label: 'HTML' },
+                    { value: 'js', label: 'JavaScript' },
+                    { value: 'form', label: 'Formulario URL Encoded' },
+                    { value: 'multipart', label: 'Formulario Multipart' },
+                    { value: 'binary', label: 'Binario' },
+                  ]}
+                  style={{ marginBottom: 8, width: 220 }}
+                />
+                {bodyContent()}
+              </div>
+            ),
+          },
+          {
+            key: 'scripts',
+            label: 'Scripts',
+            children: (
+              <div>
+                <div style={{ marginBottom: 4, fontWeight: 600 }}>Pre-request Script</div>
+                <Editor height="160px" language="javascript" theme="vs-dark" value={r.preScript || ''} onChange={(v) => setField({ preScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                <div style={{ marginTop: 8, marginBottom: 4, fontWeight: 600 }}>Post-response Script</div>
+                <Editor height="160px" language="javascript" theme="vs-dark" value={r.postScript || ''} onChange={(v) => setField({ postScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+              </div>
+            ),
+          },
+          {
+            key: 'auth',
+            label: 'Autenticación',
+            children: (
+              <div>
+                <Select
+                  value={authType}
+                  onChange={(v) => { setAuthType(v); setField({ auth: { ...r.auth, type: v } }); }}
+                  options={[
+                    { value: 'none', label: 'Sin autenticación' },
+                    { value: 'basic', label: 'Autenticación básica' },
+                    { value: 'bearer', label: 'Token Bearer' },
+                    { value: 'jwt', label: 'JWT' },
+                    { value: 'apikey', label: 'API Key' },
+                    { value: 'oauth1', label: 'OAuth 1.0' },
+                    { value: 'oauth2', label: 'OAuth 2.0' },
+                    { value: 'digest', label: 'Autenticación Digest' },
+                    { value: 'aws', label: 'Firma AWS' },
+                    { value: 'custom', label: 'Personalizada' },
+                  ]}
+                  style={{ marginBottom: 8, width: 220 }}
+                />
+                {authContent()}
+              </div>
+            ),
+          },
+        ]}
+      />
+
+      <Modal title="Generate Code" open={codeOpen} onCancel={() => setCodeOpen(false)} footer={null} width={700}>
+        <Select value={codeLang} onChange={setCodeLang} style={{ marginBottom: 8, width: 200 }} options={[
+          { value: 'curl', label: 'cURL' },
+          { value: 'fetch', label: 'Fetch' },
+          { value: 'axios', label: 'Axios' },
+          { value: 'node', label: 'Node.js' },
+          { value: 'python', label: 'Python' },
+          { value: 'java', label: 'Java' },
+        ]} />
+        <Editor height="320px" language="plaintext" theme="vs-dark" value={genCode(codeLang, r)} options={{ readOnly: true, minimap: { enabled: false } }} />
+      </Modal>
+      <Modal title="Save Request" open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)}>
+        <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Name" style={{ marginBottom: 8 }} />
+        {!r.collectionId && (
+          <Select
+            placeholder="Select collection"
+            style={{ width: '100%' }}
+            value={saveCollId}
+            onChange={setSaveCollId}
+            options={collections.map(c => ({ value: c.id, label: c.name }))}
+          />
+        )}
+      </Modal>
+    </div>
+  );
+}

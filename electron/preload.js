@@ -1,0 +1,30 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  storage: {
+    get: (name) => ipcRenderer.invoke('storage:get', name),
+    set: (name, data) => ipcRenderer.invoke('storage:set', name, data),
+    delete: (name) => ipcRenderer.invoke('storage:delete', name),
+  },
+  http: {
+    send: (req) => ipcRenderer.invoke('http:send', req),
+  },
+  request: {
+    build: (req) => ipcRenderer.invoke('request:build', req),
+  },
+  dialog: {
+    openFile: (opts) => ipcRenderer.invoke('dialog:openFile', opts),
+    saveFile: (opts) => ipcRenderer.invoke('dialog:saveFile', opts),
+  },
+  file: {
+    read: (p) => ipcRenderer.invoke('file:read', p),
+    write: (p, c) => ipcRenderer.invoke('file:write', p, c),
+  },
+  shell: {
+    openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  },
+  crypto: {
+    hashPassword: (p) => ipcRenderer.invoke('crypto:hashPassword', p),
+    verifyPassword: (p, h, s) => ipcRenderer.invoke('crypto:verifyPassword', p, h, s),
+  },
+});
