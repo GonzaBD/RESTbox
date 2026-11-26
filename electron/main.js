@@ -48,10 +48,14 @@ app.on("activate", () => {
 function userDataDir() {
   return app.getPath("userData");
 }
+function sanitizeStorageName(name) {
+  // Windows forbids characters like : < > " / \\ | ? * in file names
+  return String(name).replace(/[^a-zA-Z0-9._-]/g, "_");
+}
 function storagePath(name) {
   const dir = path.join(userDataDir(), "storage");
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  return path.join(dir, name + ".json");
+  return path.join(dir, sanitizeStorageName(name) + ".json");
 }
 function readStorage(name) {
   try {
