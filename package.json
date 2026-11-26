@@ -8,6 +8,11 @@
   "build": {
     "appId": "com.innercor.restbox",
     "productName": "Restbox",
+    "publish": {
+      "provider": "github",
+      "owner": "GonzaBD",
+      "repo": "RESTbox"
+    },
     "directories": {
       "output": "release"
     },
@@ -17,15 +22,24 @@
       "package.json"
     ],
     "mac": {
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "category": "public.app-category.developer-tools",
       "identity": null
     },
     "win": {
-      "target": ["nsis", "portable"]
+      "target": [
+        "nsis",
+        "portable"
+      ]
     },
     "linux": {
-      "target": ["AppImage", "deb"]
+      "target": [
+        "AppImage",
+        "deb"
+      ]
     }
   },
   "scripts": {
@@ -42,6 +56,7 @@
     "axios": "^1.21.1",
     "chai": "^6.3.0",
     "dayjs": "^1.11.23",
+    "electron-updater": "^6.8.11",
     "form-data": "^4.0.6",
     "lucide-react": "^1.80.0",
     "react": "^19.3.1",

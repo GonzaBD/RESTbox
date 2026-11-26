@@ -297,3 +297,36 @@ ipcMain.handle("request:build", (_e, req) => {
 });
 
 ipcMain.handle("shell:openExternal", (_e, url) => shell.openExternal(url));
+ipcMain.handle("updater:quitAndInstall", () => { if (autoUpdater) autoUpdater.quitAndInstall(); });
+
+// Auto-updater (electron-updater)
+let autoUpdater = null;
+try {
+  autoUpdater = require("electron-updater").autoUpdater;
+} catch (e) {
+  console.warn("electron-updater not available:", e.message);
+}
+
+if (autoUpdater) {
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  // allow unsigned updates for now (no code signing)
+  autoUpdater.verifyUpdateCodeSignature = false;
+
+  autoUpdater.on("update-available", (info) => {
+    if (mainWindow) mainWindow.webContents.send("update-available", info);
+  });
+  autoUpdater.on("update-downloaded", (info) => {
+    if (mainWindow) mainWindow.webContents.send("update-downloaded", info);
+  });
+  autoUpdater.on("error", (err) => {
+    console.error("autoUpdater error:", err == null ? err : err.message);
+  });
+
+  app.whenReady().then(() => {
+    // check after window is created
+    setTimeout(() => {
+      autoUpdater.checkForUpdatesAndNotify().catch((e) => console.warn("checkForUpdates failed:", e && e.message));
+    }, 5000);
+  });
+}

@@ -23,6 +23,11 @@ contextBridge.exposeInMainWorld('api', {
   shell: {
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   },
+  updater: {
+    onUpdateAvailable: (cb) => ipcRenderer.on('update-available', (_e, info) => cb(info)),
+    onUpdateDownloaded: (cb) => ipcRenderer.on('update-downloaded', (_e, info) => cb(info)),
+    quitAndInstall: () => ipcRenderer.invoke('updater:quitAndInstall'),
+  },
   crypto: {
     hashPassword: (p) => ipcRenderer.invoke('crypto:hashPassword', p),
     verifyPassword: (p, h, s) => ipcRenderer.invoke('crypto:verifyPassword', p, h, s),

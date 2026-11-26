@@ -67,6 +67,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const serverUrl = useSettings((s) => s.serverUrl);
   const [apiLive, setApiLive] = useState<boolean | null>(null);
+  const [updateAvailable, setUpdateAvailable] = useState<any>(null);
+  const [updateDownloaded, setUpdateDownloaded] = useState<any>(null);
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
@@ -84,6 +86,12 @@ export default function App() {
       clearInterval(id);
     };
   }, [serverUrl]);
+  useEffect(() => {
+    const api = (window as any)?.api?.updater;
+    if (!api) return;
+    api.onUpdateAvailable?.((info: any) => setUpdateAvailable(info));
+    api.onUpdateDownloaded?.((info: any) => setUpdateDownloaded(info));
+  }, []);
   useEffect(() => {
     if (!remote || !currentWorkspaceId) return;
     loadCollRemote(currentWorkspaceId);
@@ -333,6 +341,14 @@ export default function App() {
                   : "API fuera de línea"}
             </span>
           </Tooltip>
+          {updateDownloaded && (
+            <Button size="small" type="primary" onClick={() => (window as any).api.updater.quitAndInstall()}>
+              Nueva versión lista — Instalar
+            </Button>
+          )}
+          {updateAvailable && !updateDownloaded && (
+            <span style={{ fontSize: 12, color: '#aaa', marginRight: 8 }}>Descargando actualización...</span>
+          )}
           <Button
             size="small"
             icon={<SettingsIcon size={14} />}
