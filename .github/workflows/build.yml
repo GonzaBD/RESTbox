@@ -22,7 +22,27 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
-      - run: npx electron-builder --publish always
+      - run: npx electron-builder --publish never
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Restbox ${{ github.ref_name }}
+          body: |
+            ## Restbox ${{ github.ref_name }}
+
+            ### Novedades
+            - Build para macOS y Windows
+            - Auto-updater implementado
+            - Fix de nombres de archivo en Windows (storage)
+            - Dark mode y traducción al español
+
+            ### Instalación
+            - **Windows:** descargar el `.exe` y ejecutar (SmartScreen → Más información → Ejecutar de todas formas)
+            - **macOS:** descargar el `.dmg` → click derecho → Abrir (Gatekeeper)
+          files: release/*
+          draft: false
+          prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v5
