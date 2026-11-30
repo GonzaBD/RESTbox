@@ -113,8 +113,8 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
 
       envStore.setGlobals(globals);
       const activeEnv = envStore.active();
-      if (activeEnv) envStore.updateVars(activeEnv.id, environment);
-      if (coll) useCollections.getState().updateCollection(coll.id, { variables: collection });
+      if (activeEnv) await envStore.updateVars(activeEnv.id, environment);
+      if (coll) await useCollections.getState().updateCollection(coll.id, { variables: collection });
 
       setResponse(tabId, res);
       // history
@@ -141,14 +141,14 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
     setSaveModal(true);
   };
 
-  const doSave = () => {
+  const doSave = async () => {
     if (r.collectionId) {
-      updateSaved(r.id, { ...r, name: saveName });
+      await updateSaved(r.id, { ...r, name: saveName });
       message.success('Guardado');
       setSaveModal(false);
     } else {
       if (!saveCollId) { message.warning('Select a collection'); return; }
-      const nr = addRequest({ ...r, name: saveName, collectionId: saveCollId });
+      const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId });
       setField({ id: nr.id, collectionId: nr.collectionId, name: nr.name });
       message.success('Guardado en colección');
       setSaveModal(false);
@@ -227,7 +227,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   return (
     <div>
       {/* Top bar */}
-      <Space style={{ width: '100%', marginBottom: 8 }} wrap>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, width: '100%' }}>
         <Select value={r.method} onChange={v => setField({ method: v })} options={METHODS.map(m => ({ value: m, label: <span style={{ color: methodColor(m), fontWeight: 600 }}>{m}</span> }))} style={{ width: 90 }} />
         <Input
           value={r.url}
@@ -236,24 +236,25 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           style={{ flex: 1, minWidth: 200 }}
           onPressEnter={handleSend}
         />
-        <Button type="primary" icon={<Send size={14} />} loading={sending} onClick={handleSend}>Send</Button>
-        <Button icon={<Save size={14} />} onClick={handleSave}>Save</Button>
+        <Button type="primary" size="large" icon={<Send size={14} />} loading={sending} onClick={handleSend} style={{ height: 32 }}>Enviar</Button>
+        <Button icon={<Save size={14} />} onClick={handleSave}>Guardar</Button>
+        <div style={{ width: 1, height: 24, background: '#444', margin: '0 4px' }} />
         <Button size="small" onClick={() => {
-          const curl = prompt('Paste cURL command');
+          const curl = prompt('Pegá el comando cURL');
           if (curl) {
             const parsed = parseCurl(curl);
             setField(parsed);
             if (parsed.body?.type) setBodyType(parsed.body.type);
             if (parsed.auth?.type) setAuthType(parsed.auth.type);
-            message.success('Imported cURL');
+            message.success('cURL importado');
           }
-        }}>Import cURL</Button>
+        }}>Importar cURL</Button>
         <Button size="small" onClick={() => {
           navigator.clipboard.writeText(requestToCurl(r));
-          message.success('cURL copied');
-        }}>Copy as cURL</Button>
-        <Button size="small" onClick={() => setCodeOpen(true)}>Code</Button>
-      </Space>
+          message.success('cURL copiado');
+        }}>Copiar cURL</Button>
+        <Button size="small" onClick={() => setCodeOpen(true)}>Código</Button>
+      </div>
       <Input
         value={r.name}
         onChange={e => setField({ name: e.target.value })}
