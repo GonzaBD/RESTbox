@@ -8,7 +8,6 @@
   "build": {
     "appId": "com.innercor.restbox",
     "productName": "Restbox",
-    "description": "RESTbox - collaborative API client",
     "copyright": "Copyright © 2026 GonzaBD",
     "publish": {
       "provider": "github",
