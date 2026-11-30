@@ -10,6 +10,8 @@ import {
   Typography,
   Dropdown,
   message,
+  Popover,
+  Progress,
 } from "antd";
 import {
   Search,
@@ -18,6 +20,8 @@ import {
   Building2,
   User,
   LogOut,
+  Download,
+  CheckCircle,
 } from "lucide-react";
 import {
   Panel,
@@ -72,6 +76,7 @@ export default function App() {
   const [apiLive, setApiLive] = useState<boolean | null>(null);
   const [updateAvailable, setUpdateAvailable] = useState<any>(null);
   const [updateDownloaded, setUpdateDownloaded] = useState<any>(null);
+  const [updateProgress, setUpdateProgress] = useState<any>(null);
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
@@ -93,7 +98,8 @@ export default function App() {
     const api = (window as any)?.api?.updater;
     if (!api) return;
     api.onUpdateAvailable?.((info: any) => setUpdateAvailable(info));
-    api.onUpdateDownloaded?.((info: any) => setUpdateDownloaded(info));
+    api.onProgress?.((p: any) => setUpdateProgress(p));
+    api.onUpdateDownloaded?.((info: any) => { setUpdateDownloaded(info); setUpdateProgress(null); });
   }, []);
   useEffect(() => {
     if (!remote || !currentWorkspaceId) return;
@@ -377,12 +383,31 @@ export default function App() {
             </span>
           </Tooltip>
           {updateDownloaded && (
-            <Button size="small" type="primary" onClick={() => (window as any).api.updater.quitAndInstall()}>
-              Nueva versión lista — Instalar
+            <Button size="small" type="primary" icon={<CheckCircle size={14} />} onClick={() => (window as any).api.updater.quitAndInstall()}>
+              Instalar y reiniciar
             </Button>
           )}
           {updateAvailable && !updateDownloaded && (
-            <span style={{ fontSize: 12, color: '#aaa', marginRight: 8 }}>Descargando actualización...</span>
+            <Popover
+              trigger="hover"
+              placement="bottomRight"
+              content={
+                <div style={{ width: 220 }}>
+                  <div style={{ fontSize: 12, marginBottom: 6 }}>Descargando actualización...</div>
+                  <Progress percent={Math.round(updateProgress?.percent || 0)} size="small" />
+                  {updateProgress && (
+                    <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
+                      {(updateProgress.transferred / 1024 / 1024).toFixed(1)} / {(updateProgress.total / 1024 / 1024).toFixed(1)} MB
+                      {updateProgress.bytesPerSecond ? ` · ${(updateProgress.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s` : ''}
+                    </div>
+                  )}
+                </div>
+              }
+            >
+              <Button size="small" icon={<Download size={14} />} style={{ color: '#faad14' }}>
+                {updateProgress ? `${Math.round(updateProgress.percent || 0)}%` : 'Actualizando'}
+              </Button>
+            </Popover>
           )}
           <Dropdown
             menu={{ items: profileMenu }}

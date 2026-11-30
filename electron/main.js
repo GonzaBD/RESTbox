@@ -320,6 +320,14 @@ if (autoUpdater) {
   autoUpdater.on("update-available", (info) => {
     if (mainWindow) mainWindow.webContents.send("update-available", info);
   });
+  autoUpdater.on("download-progress", (progress) => {
+    if (mainWindow) mainWindow.webContents.send("update-progress", {
+      percent: progress.percent,
+      bytesPerSecond: progress.bytesPerSecond,
+      total: progress.total,
+      transferred: progress.transferred,
+    });
+  });
   autoUpdater.on("update-downloaded", (info) => {
     if (mainWindow) mainWindow.webContents.send("update-downloaded", info);
   });
