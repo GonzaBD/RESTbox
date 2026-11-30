@@ -133,6 +133,7 @@ export default function Login() {
                 autoComplete="off"
                 prefix={<span style={{display:"inline-flex",alignItems:"center",height:"100%"}}><Mail size={16} color="#94a3b8" /></span>}
                 placeholder="Email o usuario"
+                autoFocus
                 style={{ borderRadius: 8, height: 44 }}
                 styles={{ input: { lineHeight: "44px" } }}
               />
