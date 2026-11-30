@@ -8,6 +8,8 @@
   "build": {
     "appId": "com.innercor.restbox",
     "productName": "Restbox",
+    "description": "RESTbox - collaborative API client",
+    "copyright": "Copyright © 2026 GonzaBD",
     "publish": {
       "provider": "github",
       "owner": "GonzaBD",
@@ -35,11 +37,11 @@
         "portable"
       ]
     },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ]
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   },
   "scripts": {
