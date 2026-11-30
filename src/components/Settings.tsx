@@ -27,7 +27,7 @@ export default function Settings({ open, onClose }: { open: boolean; onClose: ()
       <Space>
         <Button onClick={() => { settings.setServerUrl(serverUrl); message.success('URL del servidor guardada'); }}>Guardar URL</Button>
       </Space>
-      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.9</div>
+      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.11</div>
     </Modal>
   );
 }
