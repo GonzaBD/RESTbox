@@ -26,6 +26,15 @@ export default function Settings({ open, onClose }: { open: boolean; onClose: ()
       </Form>
       <Space>
         <Button onClick={() => { settings.setServerUrl(serverUrl); message.success('URL del servidor guardada'); }}>Guardar URL</Button>
+        <Button onClick={() => {
+          const api = (window as any)?.api?.updater;
+          if (api?.checkForUpdates) {
+            api.checkForUpdates();
+            message.info('Buscando actualizaciones...');
+          } else {
+            message.warning('Actualizador no disponible en modo desarrollo');
+          }
+        }}>Buscar actualización</Button>
       </Space>
       <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.12</div>
     </Modal>

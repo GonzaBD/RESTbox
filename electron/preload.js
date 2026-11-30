@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('api', {
     onUpdateAvailable: (cb) => ipcRenderer.on('update-available', (_e, info) => cb(info)),
     onProgress: (cb) => ipcRenderer.on('update-progress', (_e, p) => cb(p)),
     onUpdateDownloaded: (cb) => ipcRenderer.on('update-downloaded', (_e, info) => cb(info)),
+    checkForUpdates: () => ipcRenderer.invoke('updater:check'),
     quitAndInstall: () => ipcRenderer.invoke('updater:quitAndInstall'),
   },
   crypto: {

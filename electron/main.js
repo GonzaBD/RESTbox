@@ -302,6 +302,7 @@ ipcMain.handle("request:build", (_e, req) => {
 
 ipcMain.handle("shell:openExternal", (_e, url) => shell.openExternal(url));
 ipcMain.handle("updater:quitAndInstall", () => { if (autoUpdater) autoUpdater.quitAndInstall(); });
+ipcMain.handle("updater:check", () => { if (autoUpdater) { autoUpdater.checkForUpdatesAndNotify().catch(e => console.warn("checkForUpdates failed:", e && e.message)); return true; } return false; });
 
 // Auto-updater (electron-updater)
 let autoUpdater = null;
