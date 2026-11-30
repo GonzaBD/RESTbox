@@ -106,8 +106,8 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
     return {
       title: (
         <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ flex: 1 }}>{c.name}{c.createdByName ? <span style={{ color: '#888', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+            <span style={{ display: 'inline' }}>{c.name}{c.createdByName ? <span style={{ color: '#888', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
             <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
               <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: '#888' }} />
             </Dropdown>
