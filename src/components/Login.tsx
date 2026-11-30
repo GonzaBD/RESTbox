@@ -34,11 +34,6 @@ export default function Login() {
     try {
       if (mode === "login") {
         let ok = await remoteLogin(vals.username, vals.password);
-        if (!ok) {
-          // ensure a remote account exists for this user (best-effort)
-          await remoteRegister(vals.username, vals.password, vals.username);
-          ok = await remoteLogin(vals.username, vals.password);
-        }
         if (!ok) ok = await login(vals.username, vals.password);
         if (!ok) message.error("Credenciales inválidas");
       } else {
