@@ -13,8 +13,6 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -22,25 +20,42 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
-      - run: npx electron-builder --publish always
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Add release notes
-        run: |
-          gh release edit ${{ github.ref_name }} --title "Restbox ${{ github.ref_name }}" --notes "## Restbox ${{ github.ref_name }}
-
-          ### Novedades
-          - Build para macOS y Windows
-          - Auto-updater implementado
-          - Fix de nombres de archivo en Windows (storage)
-          - Dark mode y traducción al español
-
-          ### Instalación
-          - **Windows:** descargar el .exe y ejecutar (SmartScreen → Más información → Ejecutar de todas formas)
-          - **macOS:** descargar el .dmg → click derecho → Abrir (Gatekeeper)"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: npx electron-builder --publish never
       - uses: actions/upload-artifact@v5
         with:
           name: restbox-${{ matrix.os }}
           path: release/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Restbox ${{ github.ref_name }}
+          body: |
+            ## Restbox ${{ github.ref_name }}
+
+            ### Novedades
+            - Build para macOS y Windows
+            - Auto-updater implementado
+            - Fix de nombres de archivo en Windows (storage)
+            - Dark mode y traducción al español
+
+            ### Instalación
+            - **Windows:** descargar el `.exe` y ejecutar (SmartScreen → Más información → Ejecutar de todas formas)
+            - **macOS:** descargar el `.dmg` → click derecho → Abrir (Gatekeeper)
+          files: artifacts/**/*
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
