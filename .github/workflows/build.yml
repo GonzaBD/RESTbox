@@ -37,25 +37,26 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: Wait to avoid rate limit
+        run: sleep 90
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: Restbox ${{ github.ref_name }}
-          body: |
-            ## Restbox ${{ github.ref_name }}
+        run: |
+          gh release create ${{ github.ref_name }} \
+            artifacts/**/*.exe \
+            artifacts/**/*.dmg \
+            artifacts/**/latest.yml \
+            artifacts/**/latest-mac.yml \
+            --title "Restbox ${{ github.ref_name }}" \
+            --notes "## Restbox ${{ github.ref_name }}
 
-            ### Novedades
-            - Build para macOS y Windows
-            - Auto-updater implementado
-            - Fix de nombres de archivo en Windows (storage)
-            - Dark mode y traducción al español
+          ### Novedades
+          - Build para macOS y Windows
+          - Auto-updater implementado
+          - Fix de nombres de archivo en Windows (storage)
+          - Dark mode y traducción al español
 
-            ### Instalación
-            - **Windows:** descargar el `.exe` y ejecutar (SmartScreen → Más información → Ejecutar de todas formas)
-            - **macOS:** descargar el `.dmg` → click derecho → Abrir (Gatekeeper)
-          files: artifacts/**/*
-          draft: false
-          prerelease: false
+          ### Instalación
+          - **Windows:** descargar el .exe y ejecutar (SmartScreen → Más información → Ejecutar de todas formas)
+          - **macOS:** descargar el .dmg → click derecho → Abrir (Gatekeeper)"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
