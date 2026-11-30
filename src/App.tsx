@@ -22,6 +22,7 @@ import {
   LogOut,
   Download,
   CheckCircle,
+  RefreshCw,
 } from "lucide-react";
 import {
   Panel,
@@ -77,6 +78,8 @@ export default function App() {
   const [updateAvailable, setUpdateAvailable] = useState<any>(null);
   const [updateDownloaded, setUpdateDownloaded] = useState<any>(null);
   const [updateProgress, setUpdateProgress] = useState<any>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSync, setLastSync] = useState<number | null>(null);
   useEffect(() => {
     let cancelled = false;
     const check = async () => {
@@ -223,6 +226,21 @@ export default function App() {
     { id: "orgs", label: "Gestión de organizaciones", run: () => setOrgOpen(true) },
   ];
 
+  const handleSync = async () => {
+    if (!remote || !currentWorkspaceId || syncing) return;
+    setSyncing(true);
+    try {
+      await loadCollRemote(currentWorkspaceId);
+      await loadEnvRemote(currentWorkspaceId);
+      setLastSync(Date.now());
+      message.success('Sincronizado');
+    } catch (e: any) {
+      message.error(e?.message || 'Error al sincronizar');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const profileMenu = [
     { key: "user", label: currentUser?.username || "Invitado", disabled: true },
     { type: "divider" as const },
@@ -345,6 +363,11 @@ export default function App() {
             icon={<SettingsIcon size={14} />}
             onClick={() => setSettingsOpen(true)}
           />
+          {remote && (
+            <Tooltip title={lastSync ? `Última sync: ${new Date(lastSync).toLocaleTimeString()}` : 'Sincronizar ahora'}>
+              <Button size="small" icon={<RefreshCw size={14} className={syncing ? 'spin' : ''} />} onClick={handleSync} loading={syncing} />
+            </Tooltip>
+          )}
           <Tooltip
             title={
               apiLive

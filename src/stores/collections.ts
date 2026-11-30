@@ -52,7 +52,7 @@ export const useCollections = create<State>((set, get) => ({
       const mappedRequests: ApiRequest[] = [];
       for (const c of colls) {
         const detail = await remoteApi.getCollection(c.id);
-        mappedCollections.push({ id: c.id, name: c.name, description: c.description, variables: c.variables || [], createdAt: new Date(c.created_at).getTime(), updatedAt: new Date(c.updated_at).getTime() });
+        mappedCollections.push({ id: c.id, name: c.name, description: c.description, variables: c.variables || [], createdBy: c.created_by, createdByName: c.created_by_name, createdAt: new Date(c.created_at).getTime(), updatedAt: new Date(c.updated_at).getTime() });
         for (const f of (detail.folders || [])) {
           mappedFolders.push({ id: f.id, name: f.name, collectionId: c.id, parentId: f.parent_id || undefined, order: f.order || 0 });
         }
@@ -91,7 +91,10 @@ export const useCollections = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote) {
-      try { await remoteApi.updateCollection(id, { name }); } catch (e) { console.error('remote renameCollection failed', e); }
+      try { await remoteApi.updateCollection(id, { name }); } catch (e: any) {
+        if (e?.status === 409) throw e;
+        console.error('remote renameCollection failed', e);
+      }
     }
     set(s => ({ collections: s.collections.map(c => c.id === id ? { ...c, name, updatedAt: Date.now() } : c) }));
     get().save();
@@ -100,7 +103,10 @@ export const useCollections = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote) {
-      try { await remoteApi.updateCollection(id, patch); } catch (e) { console.error('remote updateCollection failed', e); }
+      try { await remoteApi.updateCollection(id, patch); } catch (e: any) {
+        if (e?.status === 409) throw e;
+        console.error('remote updateCollection failed', e);
+      }
     }
     set(s => ({ collections: s.collections.map(c => c.id === id ? { ...c, ...patch, updatedAt: Date.now() } : c) }));
     get().save();
@@ -199,7 +205,10 @@ export const useCollections = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote) {
-      try { await remoteApi.updateRequest(id, patch); } catch (e) { console.error('remote updateRequest failed', e); }
+      try { await remoteApi.updateRequest(id, patch); } catch (e: any) {
+        if (e?.status === 409) throw e;
+        console.error('remote updateRequest failed', e);
+      }
     }
     set(s => ({ requests: s.requests.map(r => r.id === id ? { ...r, ...patch, updatedAt: Date.now() } : r) }));
     get().save();

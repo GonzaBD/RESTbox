@@ -42,7 +42,7 @@ export const useEnvironments = create<State>((set, get) => ({
   loadRemote: async (workspaceId: string) => {
     try {
       const envs = await remoteApi.listEnvironments(workspaceId);
-      const mapped = envs.map((e: any) => ({ id: e.id, name: e.name, variables: e.variables || [], active: false }));
+      const mapped = envs.map((e: any) => ({ id: e.id, name: e.name, variables: e.variables || [], active: false, createdBy: e.created_by, createdByName: e.created_by_name }));
       set(s => {
         const activeId = s.activeId && mapped.some((m: any) => m.id === s.activeId) ? s.activeId : (mapped[0]?.id || null);
         return { environments: mapped.map((e: any) => ({ ...e, active: e.id === activeId })), activeId, loaded: true };
@@ -68,7 +68,10 @@ export const useEnvironments = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote) {
-      try { await remoteApi.updateEnvironment(id, { name }); } catch (e) { console.error('remote rename env failed', e); }
+      try { await remoteApi.updateEnvironment(id, { name }); } catch (e: any) {
+        if (e?.status === 409) throw e;
+        console.error('remote rename env failed', e);
+      }
     }
     set(s => ({ environments: s.environments.map(e => e.id === id ? { ...e, name } : e) }));
     get().save();
@@ -94,7 +97,10 @@ export const useEnvironments = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote) {
-      try { await remoteApi.updateEnvironment(id, { variables: vars }); } catch (e) { console.error('remote updateVars failed', e); }
+      try { await remoteApi.updateEnvironment(id, { variables: vars }); } catch (e: any) {
+        if (e?.status === 409) throw e;
+        console.error('remote updateVars failed', e);
+      }
     }
     set(s => ({ environments: s.environments.map(e => e.id === id ? { ...e, variables: vars } : e) }));
     get().save();

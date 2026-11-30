@@ -77,6 +77,8 @@ export interface Collection {
   description?: string;
   variables?: KV[];
   auth?: AuthConfig;
+  createdBy?: string;
+  createdByName?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -86,6 +88,8 @@ export interface Environment {
   name: string;
   variables: KV[];
   active: boolean;
+  createdBy?: string;
+  createdByName?: string;
 }
 
 export interface Workspace {

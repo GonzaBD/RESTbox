@@ -93,7 +93,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
       { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
       { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => { const name = prompt('Nombre de carpeta'); if (name) useCollections.getState().addFolder(c.id, name); } },
       { type: 'divider' as const },
-      { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => { const name = prompt('Nuevo nombre', c.name); if (name) useCollections.getState().renameCollection(c.id, name); } },
+      { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: async () => { const name = prompt('Nuevo nombre', c.name); if (name) { try { await useCollections.getState().renameCollection(c.id, name); } catch (e: any) { if (e?.status === 409) { message.warning('Alguien modificó esta colección antes. Recargando...'); const { useAuth } = await import('../stores/auth'); if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!); } else message.error(e?.message || 'Error'); } } } },
       { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const nc = await useCollections.getState().duplicateCollection(c.id); if (nc) message.success('Duplicado'); } },
       { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
         const json = exportPostmanCollection(c, allFolders, allRequests);
@@ -107,7 +107,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
       title: (
         <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ flex: 1 }}>{c.name}</span>
+            <span style={{ flex: 1 }}>{c.name}{c.createdByName ? <span style={{ color: '#888', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
             <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
               <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: '#888' }} />
             </Dropdown>

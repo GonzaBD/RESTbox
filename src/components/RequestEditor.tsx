@@ -114,7 +114,13 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       envStore.setGlobals(globals);
       const activeEnv = envStore.active();
       if (activeEnv) await envStore.updateVars(activeEnv.id, environment);
-      if (coll) await useCollections.getState().updateCollection(coll.id, { variables: collection });
+      if (coll) {
+        try { await useCollections.getState().updateCollection(coll.id, { variables: collection }); }
+        catch (e: any) {
+          if (e?.status === 409) { message.warning('Alguien modificó esta colección antes. Recargando...'); const { useAuth } = await import('../stores/auth'); if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!); }
+          else message.error(e?.message || 'Error');
+        }
+      }
 
       setResponse(tabId, res);
       // history
@@ -143,9 +149,24 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
 
   const doSave = async () => {
     if (r.collectionId) {
-      await updateSaved(r.id, { ...r, name: saveName });
-      message.success('Guardado');
-      setSaveModal(false);
+      try {
+        await updateSaved(r.id, { ...r, name: saveName });
+        message.success('Guardado');
+        setSaveModal(false);
+      } catch (e: any) {
+        if (e?.status === 409) {
+          message.warning('Alguien modificó esta petición antes. Recargando datos del servidor...');
+          const { useAuth } = await import('../stores/auth');
+          if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) {
+            const { useCollections } = await import('../stores/collections');
+            const { useEnvironments } = await import('../stores/environments');
+            await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!);
+            await useEnvironments.getState().loadRemote(useAuth.getState().currentWorkspaceId!);
+          }
+        } else {
+          message.error(e?.message || 'Error al guardar');
+        }
+      }
     } else {
       if (!saveCollId) { message.warning('Select a collection'); return; }
       const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId });

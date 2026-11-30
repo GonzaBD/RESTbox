@@ -10,7 +10,9 @@ async function request(path: string, opts: any = {}) {
   if (!res.ok) {
     let msg = res.statusText;
     try { const j = await res.json(); msg = j?.error?.message || msg; } catch {}
-    throw new Error(msg);
+    const err: any = new Error(msg);
+    err.status = res.status;
+    throw err;
   }
   return res.json();
 }
