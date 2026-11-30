@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { storage } from '../services/storage';
+import { globalStorage as storage } from '../services/storage';
 
 interface State {
   theme: 'dark' | 'light';
