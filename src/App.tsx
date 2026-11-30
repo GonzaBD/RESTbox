@@ -132,8 +132,8 @@ export default function App() {
 
   useEffect(() => {
     (async () => {
-      await loadAuth();
       await loadSettings();
+      await loadAuth();
       const u = useAuth.getState().currentUser;
       if (u) {
         await loadColl();

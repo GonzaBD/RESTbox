@@ -50,7 +50,8 @@ export const useAuth = create<State>((set, get) => ({
   load: async () => {
     const users = (await storage.get<User[]>(USERS_KEY)) || [];
     const sessionUserId = await storage.get<string>(SESSION_KEY);
-    const currentUser = sessionUserId ? users.find(u => u.id === sessionUserId) || null : null;
+    let currentUser = sessionUserId ? users.find(u => u.id === sessionUserId) || null : null;
+    let remote = false;
     // seed admin if none
     if (users.length === 0) {
       if (!window?.api?.crypto) {
@@ -64,10 +65,23 @@ export const useAuth = create<State>((set, get) => ({
         await storage.set(USERS_KEY, users);
       }
     }
-    set({ users, currentUser, loaded: true });
-    if (!sessionUserId && users.length === 1) {
-      // auto-login seeded admin? no, require login
+    // restore remote session if a token exists
+    const token = (typeof localStorage !== 'undefined') ? localStorage.getItem('accessToken') : null;
+    if (token) {
+      try {
+        const me = await remoteApi.me();
+        currentUser = { id: me.user.id, username: me.user.email, displayName: me.user.name, role: 'editor', passwordHash: '', salt: '', createdAt: Date.now() } as any;
+        remote = true;
+        // load orgs/workspaces in background
+        setTimeout(() => { useAuth.getState().loadOrgs(); }, 0);
+      } catch (e) {
+        // token invalid/expired -> clear
+        clearTokens();
+        currentUser = null;
+        remote = false;
+      }
     }
+    set({ users, currentUser, remote, loaded: true });
   },
   saveUsers: async () => {
     await storage.set(USERS_KEY, get().users);
