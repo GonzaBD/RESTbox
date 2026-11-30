@@ -30,6 +30,7 @@ import { useHistory } from "./stores/history";
 import { useTabs } from "./stores/tabs";
 import { useAuth } from "./stores/auth";
 import { useSettings } from "./stores/settings";
+import { io } from "socket.io-client";
 import Sidebar from "./components/Sidebar";
 import MainPane from "./components/MainPane";
 import Login from "./components/Login";
@@ -46,6 +47,8 @@ export default function App() {
   const workspaces = useAuth((s) => s.workspaces);
   const currentOrgId = useAuth((s) => s.currentOrgId);
   const currentWorkspaceId = useAuth((s) => s.currentWorkspaceId);
+  const currentOrgRole = useAuth((s) => s.currentOrgRole);
+  const currentWorkspaceRole = useAuth((s) => s.currentWorkspaceRole);
   const setOrg = useAuth((s) => s.setOrg);
   const setWorkspace = useAuth((s) => s.setWorkspace);
   const loadAuth = useAuth((s) => s.load);
@@ -97,6 +100,31 @@ export default function App() {
     loadCollRemote(currentWorkspaceId);
     loadEnvRemote(currentWorkspaceId);
   }, [remote, currentWorkspaceId]);
+
+  useEffect(() => {
+    if (!remote || !currentWorkspaceId) return;
+    const token = localStorage.getItem('accessToken');
+    if (!token) return;
+    const socket = io(serverUrl.replace(/\/$/, ''), { auth: { token }, transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      socket.emit('subscribe:workspace', currentWorkspaceId);
+    });
+    const refresh = () => {
+      loadCollRemote(currentWorkspaceId);
+      loadEnvRemote(currentWorkspaceId);
+    };
+    socket.on('collection.created', refresh);
+    socket.on('collection.updated', refresh);
+    socket.on('collection.deleted', refresh);
+    socket.on('environment.created', () => loadEnvRemote(currentWorkspaceId));
+    socket.on('environment.updated', () => loadEnvRemote(currentWorkspaceId));
+    socket.on('environment.deleted', () => loadEnvRemote(currentWorkspaceId));
+    return () => {
+      socket.emit('unsubscribe:workspace', currentWorkspaceId);
+      socket.disconnect();
+    };
+  }, [remote, currentWorkspaceId, serverUrl]);
+
   const [runnerOpen, setRunnerOpen] = useState(false);
   const [wsOpen, setWsOpen] = useState(false);
   const close = useTabs((s) => s.close);
@@ -297,13 +325,20 @@ export default function App() {
               }}
             />
           </Tooltip>
-          <Tooltip title="Users">
-            <Button
-              size="small"
-              icon={<Users size={14} />}
-              onClick={() => setUmOpen(true)}
-            />
-          </Tooltip>
+          {(!remote || currentOrgRole === 'admin' || currentOrgRole === 'owner' || currentWorkspaceRole === 'admin' || currentWorkspaceRole === 'owner') && (
+            <Tooltip title="Usuarios">
+              <Button
+                size="small"
+                icon={<Users size={14} />}
+                onClick={() => setUmOpen(true)}
+              />
+            </Tooltip>
+          )}
+          <Button
+            size="small"
+            icon={<SettingsIcon size={14} />}
+            onClick={() => setSettingsOpen(true)}
+          />
           <Tooltip
             title={
               apiLive
@@ -349,11 +384,6 @@ export default function App() {
           {updateAvailable && !updateDownloaded && (
             <span style={{ fontSize: 12, color: '#aaa', marginRight: 8 }}>Descargando actualización...</span>
           )}
-          <Button
-            size="small"
-            icon={<SettingsIcon size={14} />}
-            onClick={() => setSettingsOpen(true)}
-          />
           <Dropdown
             menu={{ items: profileMenu }}
             trigger={["click"]}

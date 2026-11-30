@@ -175,6 +175,7 @@ export default function Login() {
                 loading={loading}
                 block
                 icon={<Rocket size={16} />}
+                style={{ height: 44 }}
               >
                 {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
               </Button>
@@ -193,8 +194,8 @@ export default function Login() {
             style={{ color: "#3b82f6" }}
           >
             {mode === "login"
-              ? "Don't have an account? Sign up"
-              : "Already have an account? Sign in"}
+              ? "¿No tenés cuenta? Registrate"
+              : "¿Ya tenés cuenta? Iniciá sesión"}
           </Button>
         </Card>
       </div>
