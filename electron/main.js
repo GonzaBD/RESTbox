@@ -318,9 +318,11 @@ if (autoUpdater) {
   autoUpdater.verifyUpdateCodeSignature = false;
 
   autoUpdater.on("update-available", (info) => {
+    console.log("[updater] Nueva versión disponible:", info && info.version, info && info.releaseDate);
     if (mainWindow) mainWindow.webContents.send("update-available", info);
   });
   autoUpdater.on("download-progress", (progress) => {
+    console.log("[updater] Descargando:", Math.round(progress.percent || 0) + "%", (progress.bytesPerSecond / 1024 / 1024).toFixed(2) + " MB/s", (progress.transferred / 1024 / 1024).toFixed(1) + "/" + (progress.total / 1024 / 1024).toFixed(1) + " MB");
     if (mainWindow) mainWindow.webContents.send("update-progress", {
       percent: progress.percent,
       bytesPerSecond: progress.bytesPerSecond,
@@ -329,10 +331,11 @@ if (autoUpdater) {
     });
   });
   autoUpdater.on("update-downloaded", (info) => {
+    console.log("[updater] Actualización descargada:", info && info.version);
     if (mainWindow) mainWindow.webContents.send("update-downloaded", info);
   });
   autoUpdater.on("error", (err) => {
-    console.error("autoUpdater error:", err == null ? err : err.message);
+    console.error("[updater] Error:", err == null ? err : err.message);
   });
 
   app.whenReady().then(() => {

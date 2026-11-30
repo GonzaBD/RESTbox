@@ -100,9 +100,9 @@ export default function App() {
   useEffect(() => {
     const api = (window as any)?.api?.updater;
     if (!api) return;
-    api.onUpdateAvailable?.((info: any) => setUpdateAvailable(info));
-    api.onProgress?.((p: any) => setUpdateProgress(p));
-    api.onUpdateDownloaded?.((info: any) => { setUpdateDownloaded(info); setUpdateProgress(null); });
+    api.onUpdateAvailable?.((info: any) => { console.log('[updater] Disponible:', info); setUpdateAvailable(info); });
+    api.onProgress?.((p: any) => { console.log('[updater] Progreso:', p); setUpdateProgress(p); });
+    api.onUpdateDownloaded?.((info: any) => { console.log('[updater] Descargada:', info); setUpdateDownloaded(info); setUpdateProgress(null); });
   }, []);
   useEffect(() => {
     if (!remote || !currentWorkspaceId) return;
