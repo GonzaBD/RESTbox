@@ -27,7 +27,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
 
   const handleCopy = () => {
     navigator.clipboard.writeText(displayBody);
-    message.success('Copied');
+    message.success('Copiado');
   };
 
   const handleDownload = async () => {
@@ -66,7 +66,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
       {overview}
       <Space style={{ marginBottom: 8 }}>
         <Select value={view} onChange={setView} options={[{ value: 'pretty', label: 'Pretty' }, { value: 'raw', label: 'Raw' }]} size="small" />
-        <Input size="small" placeholder="Search" prefix={<Search size={14} />} value={search} onChange={e => setSearch(e.target.value)} style={{ width: 200 }} />
+        <Input size="small" placeholder="Buscar" prefix={<Search size={14} />} value={search} onChange={e => setSearch(e.target.value)} style={{ width: 200 }} />
         <Button size="small" icon={<Copy size={14} />} onClick={handleCopy}>Copy</Button>
         <Button size="small" icon={<Download size={14} />} onClick={handleDownload}>Download</Button>
       </Space>

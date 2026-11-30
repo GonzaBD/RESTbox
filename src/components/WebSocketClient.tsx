@@ -28,7 +28,7 @@ export default function WebSocketClient({ open, onClose }: { open: boolean; onCl
   };
 
   return (
-    <Modal title="WebSocket Client" open={open} onCancel={() => { disconnect(); onClose(); }} width={700} footer={null}>
+    <Modal title="Cliente WebSocket" open={open} onCancel={() => { disconnect(); onClose(); }} width={700} footer={null}>
       <Space style={{ marginBottom: 8, width: '100%' }}>
         <Input value={url} onChange={e => setUrl(e.target.value)} style={{ flex: 1 }} />
         {!connected ? <Button type="primary" onClick={connect}>Connect</Button> : <Button danger onClick={disconnect}>Disconnect</Button>}

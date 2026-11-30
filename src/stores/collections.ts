@@ -12,19 +12,19 @@ interface State {
   load: () => Promise<void>;
   save: () => Promise<void>;
   loadRemote: (workspaceId: string) => Promise<void>;
-  addCollection: (name: string) => Collection;
-  renameCollection: (id: string, name: string) => void;
-  updateCollection: (id: string, patch: Partial<Collection>) => void;
-  deleteCollection: (id: string) => void;
-  duplicateCollection: (id: string) => Collection | undefined;
-  addFolder: (collectionId: string, name: string, parentId?: string) => Folder;
-  deleteFolder: (id: string) => void;
-  addRequest: (req: Partial<ApiRequest> & { collectionId?: string; folderId?: string }) => ApiRequest;
-  updateRequest: (id: string, patch: Partial<ApiRequest>) => void;
-  deleteRequest: (id: string) => void;
-  duplicateRequest: (id: string) => ApiRequest | undefined;
-  moveRequest: (id: string, collectionId?: string, folderId?: string) => void;
-  importCollection: (coll: any, folders: any[], requests: any[]) => void;
+  addCollection: (name: string) => Promise<Collection>;
+  renameCollection: (id: string, name: string) => Promise<void>;
+  updateCollection: (id: string, patch: Partial<Collection>) => Promise<void>;
+  deleteCollection: (id: string) => Promise<void>;
+  duplicateCollection: (id: string) => Promise<Collection | undefined>;
+  addFolder: (collectionId: string, name: string, parentId?: string) => Promise<Folder>;
+  deleteFolder: (id: string) => Promise<void>;
+  addRequest: (req: Partial<ApiRequest> & { collectionId?: string; folderId?: string }) => Promise<ApiRequest>;
+  updateRequest: (id: string, patch: Partial<ApiRequest>) => Promise<void>;
+  deleteRequest: (id: string) => Promise<void>;
+  duplicateRequest: (id: string) => Promise<ApiRequest | undefined>;
+  moveRequest: (id: string, collectionId?: string, folderId?: string) => Promise<void>;
+  importCollection: (coll: any, folders: any[], requests: any[]) => Promise<void>;
 }
 
 export const useCollections = create<State>((set, get) => ({
@@ -70,21 +70,47 @@ export const useCollections = create<State>((set, get) => ({
       set({ collections: mappedCollections, folders: mappedFolders, requests: mappedRequests, loaded: true });
     } catch (e) { console.error('loadRemote collections failed', e); }
   },
-  addCollection: (name) => {
+  addCollection: async (name) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote && auth.currentWorkspaceId) {
+      try {
+        const remote = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name });
+        const c: Collection = { id: remote.id, name: remote.name, description: remote.description, variables: remote.variables || [], createdAt: new Date(remote.created_at).getTime(), updatedAt: new Date(remote.updated_at).getTime() };
+        set(s => ({ collections: [...s.collections, c] }));
+        get().save();
+        return c;
+      } catch (e) { console.error('remote addCollection failed', e); }
+    }
     const c: Collection = { id: uid(), name, createdAt: Date.now(), updatedAt: Date.now(), variables: [] };
     set(s => ({ collections: [...s.collections, c] }));
     get().save();
     return c;
   },
-  renameCollection: (id, name) => {
+  renameCollection: async (id, name) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.updateCollection(id, { name }); } catch (e) { console.error('remote renameCollection failed', e); }
+    }
     set(s => ({ collections: s.collections.map(c => c.id === id ? { ...c, name, updatedAt: Date.now() } : c) }));
     get().save();
   },
-  updateCollection: (id, patch) => {
+  updateCollection: async (id, patch) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.updateCollection(id, patch); } catch (e) { console.error('remote updateCollection failed', e); }
+    }
     set(s => ({ collections: s.collections.map(c => c.id === id ? { ...c, ...patch, updatedAt: Date.now() } : c) }));
     get().save();
   },
-  deleteCollection: (id) => {
+  deleteCollection: async (id) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.deleteCollection(id); } catch (e) { console.error('remote deleteCollection failed', e); }
+    }
     set(s => ({
       collections: s.collections.filter(c => c.id !== id),
       folders: s.folders.filter(f => f.collectionId !== id),
@@ -92,7 +118,7 @@ export const useCollections = create<State>((set, get) => ({
     }));
     get().save();
   },
-  duplicateCollection: (id) => {
+  duplicateCollection: async (id) => {
     const c = get().collections.find(x => x.id === id);
     if (!c) return undefined;
     const newId = uid();
@@ -109,27 +135,50 @@ export const useCollections = create<State>((set, get) => ({
     get().save();
     return copy;
   },
-  addFolder: (collectionId, name, parentId) => {
+  addFolder: async (collectionId, name, parentId) => {
     const f: Folder = { id: uid(), name, collectionId, parentId, order: 0 };
     set(s => ({ folders: [...s.folders, f] }));
     get().save();
     return f;
   },
-  deleteFolder: (id) => {
-    // delete folder and its requests; move? simpler delete
+  deleteFolder: async (id) => {
     set(s => ({
       folders: s.folders.filter(f => f.id !== id && f.parentId !== id),
       requests: s.requests.filter(r => r.folderId !== id),
     }));
     get().save();
   },
-  addRequest: (req) => {
+  addRequest: async (req) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    let id = uid();
+    if (auth.remote && req.collectionId) {
+      try {
+        const remote = await remoteApi.createRequest(req.collectionId, {
+          name: req.name || 'Petición sin título',
+          method: req.method || 'GET',
+          url: req.url || '',
+          params: req.params || [],
+          pathParams: req.pathParams || [],
+          headers: req.headers || [],
+          auth: req.auth || { type: 'none' },
+          body: req.body || { type: 'none' },
+          config: req.config || {},
+          folderId: req.folderId,
+          preScript: req.preScript,
+          postScript: req.postScript,
+          tests: req.tests,
+        });
+        id = remote.id;
+      } catch (e) { console.error('remote addRequest failed', e); }
+    }
     const r: ApiRequest = {
-      id: uid(),
+      id,
       name: req.name || 'Petición sin título',
       method: req.method || 'GET',
       url: req.url || '',
       params: req.params || [],
+      pathParams: req.pathParams,
       headers: req.headers || [],
       auth: req.auth || { type: 'none' },
       body: req.body || { type: 'none' },
@@ -146,15 +195,25 @@ export const useCollections = create<State>((set, get) => ({
     get().save();
     return r;
   },
-  updateRequest: (id, patch) => {
+  updateRequest: async (id, patch) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.updateRequest(id, patch); } catch (e) { console.error('remote updateRequest failed', e); }
+    }
     set(s => ({ requests: s.requests.map(r => r.id === id ? { ...r, ...patch, updatedAt: Date.now() } : r) }));
     get().save();
   },
-  deleteRequest: (id) => {
+  deleteRequest: async (id) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.deleteRequest(id); } catch (e) { console.error('remote deleteRequest failed', e); }
+    }
     set(s => ({ requests: s.requests.filter(r => r.id !== id) }));
     get().save();
   },
-  duplicateRequest: (id) => {
+  duplicateRequest: async (id) => {
     const r = get().requests.find(x => x.id === id);
     if (!r) return undefined;
     const copy = { ...r, id: uid(), name: r.name + ' (copy)', createdAt: Date.now(), updatedAt: Date.now() };
@@ -162,11 +221,16 @@ export const useCollections = create<State>((set, get) => ({
     get().save();
     return copy;
   },
-  moveRequest: (id, collectionId, folderId) => {
+  moveRequest: async (id, collectionId, folderId) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.updateRequest(id, { collectionId, folderId }); } catch (e) { console.error('remote moveRequest failed', e); }
+    }
     set(s => ({ requests: s.requests.map(r => r.id === id ? { ...r, collectionId, folderId } : r) }));
     get().save();
   },
-  importCollection: (coll, folders, requests) => {
+  importCollection: async (coll, folders, requests) => {
     set(s => ({
       collections: [...s.collections, coll],
       folders: [...s.folders, ...folders],

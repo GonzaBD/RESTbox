@@ -13,7 +13,7 @@ function paramsFromPostman(q: any[]): KV[] {
 
 export function importPostmanCollection(json: any): { collection: Collection; folders: Folder[]; requests: ApiRequest[] } {
   const info = json.info || {};
-  const coll: Collection = { id: uid(), name: info.name || 'Imported Collection', description: info.description, createdAt: Date.now(), updatedAt: Date.now(), variables: [] };
+  const coll: Collection = { id: uid(), name: info.name || 'Colección importada', description: info.description, createdAt: Date.now(), updatedAt: Date.now(), variables: [] };
   const folders: Folder[] = [];
   const requests: ApiRequest[] = [];
 
@@ -190,7 +190,7 @@ export function importPostmanEnvironment(json: any): { type: 'environment' | 'gl
   const isGlobals = json?._postman_variable_scope === 'globals';
   const env = {
     id: uid(),
-    name: json?.name || (isGlobals ? 'Globals' : 'Imported Environment'),
+    name: json?.name || (isGlobals ? 'Globales' : 'Entorno importado'),
     variables: (() => {
       let src: any = [];
       if (Array.isArray(json?.values)) src = json.values;

@@ -87,18 +87,18 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
       { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
         const json = exportPostmanCollection(c, allFolders, allRequests);
         const fp = await window.api.dialog.saveFile({ defaultPath: c.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-        if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exported'); }
+        if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
       } },
     ] : [
-      { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: () => { const r = useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
+      { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
       { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => { const name = prompt('Nombre de carpeta'); if (name) useCollections.getState().addFolder(c.id, name); } },
       { type: 'divider' as const },
       { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => { const name = prompt('Nuevo nombre', c.name); if (name) useCollections.getState().renameCollection(c.id, name); } },
-      { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: () => { const nc = useCollections.getState().duplicateCollection(c.id); if (nc) message.success('Duplicado'); } },
+      { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const nc = await useCollections.getState().duplicateCollection(c.id); if (nc) message.success('Duplicado'); } },
       { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
         const json = exportPostmanCollection(c, allFolders, allRequests);
         const fp = await window.api.dialog.saveFile({ defaultPath: c.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-        if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exported'); }
+        if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
       } },
       { type: 'divider' as const },
       { key: 'delete', icon: <Trash2 size={14} />, label: 'Eliminar colección', danger: true, onClick: () => setDeleteCollId(c.id) },
@@ -154,7 +154,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                             const { collection, folders, requests } = importPostmanCollection(j);
                             importCollection(collection, folders, requests);
                           }
-                          message.success('Imported');
+                          message.success('Importado');
                         } catch (e: any) { console.error(e); message.error('Import failed: ' + e.message); }
                       }
                     }}>Import Postman</Button>
@@ -166,7 +166,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                       if (!coll) { message.warning('No collection'); return; }
                       const json = exportPostmanCollection(coll, allFolders, allRequests);
                       const fp = await window.api.dialog.saveFile({ defaultPath: coll.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-                      if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exported'); }
+                      if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
                     }}>Export</Button>
                   </Space>
                   <Tree
@@ -187,12 +187,12 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                 <div>
                   <Space style={{ marginBottom: 8 }} wrap>
                     {!isViewer && <Button size="small" icon={<Plus size={14} />} onClick={() => { const n = prompt('Nombre del entorno'); if (n) addEnv(n); }}>Nuevo</Button>}
-                    <Button size="small" onClick={() => setGlobalsOpen(true)}>Globals</Button>
+                    <Button size="small" onClick={() => setGlobalsOpen(true)}>Globales</Button>
                     <Button size="small" onClick={async () => {
-                      const json = exportPostmanEnvironment({ id: 'globals', name: 'Globals', variables: globals }, true);
+                      const json = exportPostmanEnvironment({ id: 'globals', name: 'Globales', variables: globals }, true);
                       const fp = await window.api.dialog.saveFile({ defaultPath: 'globals.postman_globals.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
                       if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exported globals'); }
-                    }}>Export Globals</Button>
+                    }}>Exportar globales</Button>
                     <Button size="small" onClick={async () => {
                       const p = await window.api.dialog.openFile({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
                       if (p && p[0]) {
@@ -207,8 +207,8 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                             if (type === 'globals') {
                               useEnvironments.getState().setGlobals(env.variables);
                             } else {
-                              const created = addEnv(env.name);
-                              updateEnvVars(created.id, env.variables);
+                              const created = await addEnv(env.name);
+                              await updateEnvVars(created.id, env.variables);
                               if (!firstEnvId) firstEnvId = created.id;
                               console.log('Imported', env.name, env.variables.length, 'vars', env.variables);
                             }
@@ -226,11 +226,11 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                       const menuItems = [
                         { key: 'activate', icon: <CheckCircle size={14} />, label: isActive ? 'Active' : 'Activate', onClick: () => setActiveEnv(e.id) },
                         { key: 'edit', icon: <Pencil size={14} />, label: 'Edit', onClick: () => setEditingEnv(e.id) },
-                        { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: () => { const c = useEnvironments.getState().duplicate(e.id); if (c) message.success('Duplicado'); } },
+                        { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const c = await useEnvironments.getState().duplicate(e.id); if (c) message.success('Duplicado'); } },
                         { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
                           const json = exportPostmanEnvironment(e);
                           const fp = await window.api.dialog.saveFile({ defaultPath: e.name + '.postman_environment.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-                          if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exported'); }
+                          if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
                         } },
                         { type: 'divider' as const },
                         { key: 'delete', icon: <Trash2 size={14} />, label: 'Delete', danger: true, onClick: () => setDeleteEnvId(e.id) },
@@ -285,7 +285,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
           ]}
         />
       </div>
-      <Modal title="Nueva colección" open={collModal} onOk={() => { if (newCollName.trim()) { addCollection(newCollName.trim()); setNewCollName(''); setCollModal(false); } }} onCancel={() => setCollModal(false)}>
+      <Modal title="Nueva colección" open={collModal} onOk={async () => { if (newCollName.trim()) { await addCollection(newCollName.trim()); setNewCollName(''); setCollModal(false); } }} onCancel={() => setCollModal(false)}>
         <Input value={newCollName} onChange={e => setNewCollName(e.target.value)} placeholder="Nombre de la colección" />
       </Modal>
       <Modal title="Environment Variables" open={!!editingEnv} onCancel={() => setEditingEnv(null)} onOk={() => setEditingEnv(null)} width={700}>
@@ -296,19 +296,19 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
           />
         )}
       </Modal>
-      <Modal title="Global Variables" open={globalsOpen} onCancel={() => setGlobalsOpen(false)} onOk={() => setGlobalsOpen(false)} width={700}>
+      <Modal title="Variables globales" open={globalsOpen} onCancel={() => setGlobalsOpen(false)} onOk={() => setGlobalsOpen(false)} width={700}>
         <KVEditor rows={globals} onChange={setGlobals} />
       </Modal>
-      <Modal title="Eliminar entorno" open={!!deleteEnvId} onCancel={() => setDeleteEnvId(null)} onOk={() => {
+      <Modal title="Eliminar entorno" open={!!deleteEnvId} onCancel={() => setDeleteEnvId(null)} onOk={async () => {
         if (deleteEnvId) {
           const isActive = deleteEnvId === activeEnvId;
           const env = environments.find(e => e.id === deleteEnvId);
-          useEnvironments.getState().remove(deleteEnvId);
+          await useEnvironments.getState().remove(deleteEnvId);
           if (isActive) {
             const remaining = useEnvironments.getState().environments;
-            if (remaining.length) useEnvironments.getState().setActive(remaining[0].id);
+            if (remaining.length) await useEnvironments.getState().setActive(remaining[0].id);
           }
-          message.success('Deleted ' + (env?.name || ''));
+          message.success('Eliminado ' + (env?.name || ''));
         }
         setDeleteEnvId(null);
       }}>
@@ -323,12 +323,12 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
           );
         })()}
       </Modal>
-      <Modal title="Eliminar colección" open={!!deleteCollId} onCancel={() => setDeleteCollId(null)} onOk={() => {
+      <Modal title="Eliminar colección" open={!!deleteCollId} onCancel={() => setDeleteCollId(null)} onOk={async () => {
         if (deleteCollId) {
           const collReqs = allRequests.filter(r => r.collectionId === deleteCollId).map(r => r.id);
           useTabs.getState().tabs.forEach(t => { if (t.requestId && collReqs.includes(t.requestId)) useTabs.getState().close(t.id); });
-          useCollections.getState().deleteCollection(deleteCollId);
-          message.success('Deleted');
+          await useCollections.getState().deleteCollection(deleteCollId);
+          message.success('Eliminado');
         }
         setDeleteCollId(null);
       }}>

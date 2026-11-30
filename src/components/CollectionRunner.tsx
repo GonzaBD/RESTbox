@@ -27,11 +27,11 @@ export default function CollectionRunner({ open, onClose }: { open: boolean; onC
     const text = await window.api.file.read(p[0]);
     if (!text) return;
     if (p[0].endsWith('.json')) {
-      try { setDataRows(JSON.parse(text)); message.success('Loaded JSON data'); } catch { message.error('Invalid JSON'); }
+      try { setDataRows(JSON.parse(text)); message.success('Datos JSON cargados'); } catch { message.error('JSON inválido'); }
     } else {
       // CSV
       const lines = text.trim().split(/\r?\n/);
-      if (lines.length < 2) { message.error('CSV needs header'); return; }
+      if (lines.length < 2) { message.error('El CSV necesita encabezado'); return; }
       const headers = lines[0].split(',').map(h => h.trim());
       const rows = lines.slice(1).map(line => {
         const vals = line.split(',');
@@ -40,15 +40,15 @@ export default function CollectionRunner({ open, onClose }: { open: boolean; onC
         return obj;
       });
       setDataRows(rows);
-      message.success(`Loaded ${rows.length} rows`);
+      message.success(`Cargadas ${rows.length} filas`);
     }
   };
 
   const run = async () => {
-    if (!collId) { message.warning('Select collection'); return; }
+    if (!collId) { message.warning('Seleccioná una colección'); return; }
     const coll = collections.find(c => c.id === collId);
     const reqs = requestsAll.filter(r => r.collectionId === collId);
-    if (reqs.length === 0) { message.warning('No requests'); return; }
+    if (reqs.length === 0) { message.warning('Sin peticiones'); return; }
     setRunning(true);
     setResults([]);
     const envStore = useEnvironments.getState();
@@ -85,7 +85,7 @@ export default function CollectionRunner({ open, onClose }: { open: boolean; onC
 
     envStore.setActive(origActive || null);
     setRunning(false);
-    message.success('Run finished');
+    message.success('Ejecución finalizada');
   };
 
   const columns = [
@@ -101,10 +101,10 @@ export default function CollectionRunner({ open, onClose }: { open: boolean; onC
   const passedCount = results.filter(r => r.passed).length;
 
   return (
-    <Modal title="Collection Runner" open={open} onCancel={onClose} width={900} footer={null}>
+    <Modal title="Ejecutor de colecciones" open={open} onCancel={onClose} width={900} footer={null}>
       <Space style={{ marginBottom: 12 }} wrap>
-        <Select placeholder="Collection" style={{ width: 200 }} value={collId} onChange={setCollId} options={collections.map(c => ({ value: c.id, label: c.name }))} />
-        <Select placeholder="Environment" style={{ width: 200 }} value={envId} onChange={setEnvId} options={environments.map(e => ({ value: e.id, label: e.name }))} allowClear />
+        <Select placeholder="Colección" style={{ width: 200 }} value={collId} onChange={setCollId} options={collections.map(c => ({ value: c.id, label: c.name }))} />
+        <Select placeholder="Entorno" style={{ width: 200 }} value={envId} onChange={setEnvId} options={environments.map(e => ({ value: e.id, label: e.name }))} allowClear />
         <InputNumber min={1} value={iterations} onChange={(v) => setIterations(v || 1)} addonBefore="Iterations" disabled={dataRows.length > 0} />
         <InputNumber min={0} value={delay} onChange={(v) => setDelay(v || 0)} addonBefore="Delay ms" />
         <Checkbox checked={stopOnError} onChange={e => setStopOnError(e.target.checked)}>Stop on error</Checkbox>

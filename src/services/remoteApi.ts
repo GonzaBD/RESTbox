@@ -31,11 +31,16 @@ export const remoteApi = {
   createWorkspace: (data: any) => request('/workspaces', { method: 'POST', body: JSON.stringify(data) }),
   listCollections: (wsId: string) => request('/collections/workspace/' + wsId),
   getCollection: (id: string) => request('/collections/' + id),
+  createRequest: (collectionId: string, data: any) => request('/collections/' + collectionId + '/requests', { method: 'POST', body: JSON.stringify(data) }),
+  updateRequest: (id: string, data: any) => request('/requests/' + id, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteRequest: (id: string) => request('/requests/' + id, { method: 'DELETE' }),
   createCollection: (data: any) => request('/collections', { method: 'POST', body: JSON.stringify(data) }),
   updateCollection: (id: string, data: any) => request('/collections/' + id, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteCollection: (id: string) => request('/collections/' + id, { method: 'DELETE' }),
   listEnvironments: (wsId: string) => request('/environments/workspace/' + wsId),
   createEnvironment: (data: any) => request('/environments', { method: 'POST', body: JSON.stringify(data) }),
+  updateEnvironment: (id: string, data: any) => request('/environments/' + id, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteEnvironment: (id: string) => request('/environments/' + id, { method: 'DELETE' }),
   activity: (wsId: string) => request('/activity/workspace/' + wsId),
 };
 
