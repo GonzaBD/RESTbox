@@ -41,11 +41,10 @@ jobs:
         run: sleep 90
       - name: Create GitHub Release
         run: |
-          gh release create ${{ github.ref_name }} \
-            artifacts/**/*.exe \
-            artifacts/**/*.dmg \
-            artifacts/**/latest.yml \
-            artifacts/**/latest-mac.yml \
+          FILES=$(find artifacts -type f \\( -name '*.exe' -o -name '*.dmg' -o -name 'latest.yml' -o -name 'latest-mac.yml' \\))
+          echo "Files to upload:"
+          echo "$FILES"
+          gh release create ${{ github.ref_name }} $FILES \
             --title "Restbox ${{ github.ref_name }}" \
             --notes "## Restbox ${{ github.ref_name }}
 
