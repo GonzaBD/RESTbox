@@ -42,25 +42,13 @@ jobs:
       - name: List artifacts
         run: find artifacts -type f
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: Restbox ${{ github.ref_name }}
-          body: |
-            ## Restbox ${{ github.ref_name }}
-
-            ### Novedades
-            - Build para macOS y Windows
-            - Auto-updater implementado
-            - Fix de nombres de archivo en Windows (storage)
-            - Dark mode y traducción al español
-
-            ### Instalación
-            - **Windows:** descargar el `.exe` y ejecutar (SmartScreen → Más información → Ejecutar de todas formas)
-            - **macOS:** descargar el `.dmg` → click derecho → Abrir (Gatekeeper)
-          files: |
-            artifacts/**/*
-          draft: false
-          prerelease: false
+        run: |
+          echo "=== Creating release ==="
+          gh release create ${{ github.ref_name }} \
+            $(find artifacts -type f) \
+            --title "Restbox ${{ github.ref_name }}" \
+            --notes "Restbox ${{ github.ref_name }}" \
+            2>&1
+          echo "=== Exit code: $? ==="
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
