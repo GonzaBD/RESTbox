@@ -33,9 +33,9 @@
     },
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ],
+      "artifactName": "${productName}-Setup-${version}.${ext}",
       "icon": "public/icon.ico"
     },
     "nsis": {
