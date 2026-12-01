@@ -38,7 +38,9 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: Wait to avoid rate limit
-        run: sleep 90
+        run: sleep 120
+      - name: List artifacts
+        run: find artifacts -type f
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
