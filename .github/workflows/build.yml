@@ -41,7 +41,7 @@ jobs:
         run: sleep 90
       - name: Create GitHub Release
         run: |
-          FILES=$(find artifacts -type f \\( -name '*.exe' -o -name '*.dmg' -o -name 'latest.yml' -o -name 'latest-mac.yml' \\))
+          FILES=$(find artifacts -type f -name '*.exe' -o -type f -name '*.dmg' -o -type f -name 'latest.yml' -o -type f -name 'latest-mac.yml')
           echo "Files to upload:"
           echo "$FILES"
           gh release create ${{ github.ref_name }} $FILES \
