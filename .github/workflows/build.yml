@@ -24,7 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         with:
           name: restbox-${{ matrix.os }}
-          path: release/*
+          path: release/
 
   publish:
     needs: build
@@ -59,10 +59,7 @@ jobs:
             - **Windows:** descargar el `.exe` y ejecutar (SmartScreen → Más información → Ejecutar de todas formas)
             - **macOS:** descargar el `.dmg` → click derecho → Abrir (Gatekeeper)
           files: |
-            artifacts/**/*.exe
-            artifacts/**/*.dmg
-            artifacts/**/latest.yml
-            artifacts/**/latest-mac.yml
+            artifacts/**/*
           draft: false
           prerelease: false
         env:
