@@ -8,11 +8,7 @@ on:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -23,7 +19,7 @@ jobs:
       - run: npx electron-builder --publish never
       - uses: actions/upload-artifact@v5
         with:
-          name: restbox-${{ matrix.os }}
+          name: restbox-windows
           path: release/
 
   publish:
@@ -37,19 +33,16 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Wait to avoid rate limit
-        run: sleep 120
-      - name: List artifacts
-        run: find artifacts -type f
       - name: Create GitHub Release
-        run: |
-          set -x
-          gh release create ${{ github.ref_name }} --title "Restbox ${{ github.ref_name }}" --notes "Restbox ${{ github.ref_name }}" 2>&1
-          echo "CREATE_EXIT=$?"
-          for f in $(find artifacts -type f); do
-            echo "Uploading: $f"
-            gh release upload ${{ github.ref_name }} "$f" --clobber 2>&1
-            echo "UPLOAD_EXIT=$? for $f"
-          done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mapfile -d '' FILES < <(find artifacts -maxdepth 1 -type f \( -name 'Restbox-Setup-*.exe' -o -name 'latest.yml' \) -print0)
+          echo "Files to upload: ${#FILES[@]}"
+          printf '  %s\n' "${FILES[@]}"
+          gh release create "${{ github.ref_name }}" "${FILES[@]}" \
+            --title "Restbox ${{ github.ref_name }}" \
+            --notes "## Restbox ${{ github.ref_name }}
+
+          ### Instalación (Windows)
+          - Descargar el \`Restbox-Setup-*.exe\` y ejecutarlo (SmartScreen → Más información → Ejecutar de todas formas)"
