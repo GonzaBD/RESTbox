@@ -4,6 +4,7 @@ import { useCollections } from '../stores/collections';
 import { useEnvironments } from '../stores/environments';
 import { resolveRequest } from '../utils/variables';
 import { runScript } from '../services/scripting';
+import { useSettings } from '../stores/settings';
 
 interface ResultRow { iter: number; name: string; method: string; status: number; duration: number; passed: boolean; error?: string; }
 
@@ -71,7 +72,8 @@ export default function CollectionRunner({ open, onClose }: { open: boolean; onC
         if (r.preScript && r.preScript.trim()) runScript(r.preScript, ctx);
         const scope: any = { globals, environment, collection, local: [], temp: tempScopeVars };
         const resolved = resolveRequest(workingReq, scope);
-        const res = await window.api.http.send(resolved);
+        const sslVerify = (r.config as any)?.verifySSL ?? useSettings.getState().verifySSL;
+        const res = await window.api.http.send({ ...resolved, config: { ...((resolved as any).config || {}), verifySSL: sslVerify } });
         ctx.response = res;
         if (r.postScript && r.postScript.trim()) runScript(r.postScript, ctx);
         const passed = res.status >= 200 && res.status < 300 && (ctx.tests.every((t: any) => t.passed));

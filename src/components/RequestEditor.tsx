@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Input, Select, Button, Tabs, Space, message, Modal } from 'antd';
+import { Input, Select, Button, Tabs, Space, message, Modal, Dropdown, Tooltip } from 'antd';
 import VarInput from './VarInput';
-import { Send, Save } from 'lucide-react';
+import { Send, Save, Terminal, CodeXml } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import { useTabs } from '../stores/tabs';
 import { useCollections } from '../stores/collections';
@@ -9,6 +9,7 @@ import { useEnvironments } from '../stores/environments';
 import { resolveRequest } from '../utils/variables';
 import { parseCurl, requestToCurl } from '../services/importExport';
 import { runScript } from '../services/scripting';
+import { useSettings } from '../stores/settings';
 import { genCode } from '../services/codegen';
 import KVEditor from './KVEditor';
 import type { ApiRequest } from '../types/models';
@@ -28,6 +29,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   const tab = useTabs(s => s.tabs.find(t => t.id === tabId));
   const updateRequest = useTabs(s => s.updateRequest);
   const setResponse = useTabs(s => s.setResponse);
+  const updateTab = useTabs(s => s.updateTab);
   const collections = useCollections(s => s.collections);
   const addRequest = useCollections(s => s.addRequest);
   const updateSaved = useCollections(s => s.updateRequest);
@@ -107,7 +109,12 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         message.warning('Variables sin resolver: ' + unresolved.join(', ') + '. Activá un entorno que las contenga.');
       }
       console.log('Resolved URL:', resolved.url, 'activeEnv:', envStore.active()?.name);
-      const res = await window.api.http.send(resolved);
+      const sslVerify = (r.config as any)?.verifySSL ?? useSettings.getState().verifySSL;
+      const toSend = { ...resolved, config: { ...((resolved as any).config || {}), verifySSL: sslVerify } };
+      const res = await window.api.http.send(toSend);
+      if (res.status === 0 && /certificate/i.test(res.error || '')) {
+        message.warning('Error de certificado SSL. Si trabajás contra localhost o un entorno de desarrollo, desactivá «Verificar certificados SSL» en Configuración.', 8);
+      }
       ctx.response = res;
       if (r.postScript && r.postScript.trim()) {
         const post = runScript(r.postScript, ctx);
@@ -158,6 +165,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
     if (r.collectionId) {
       try {
         await updateSaved(r.id, { ...r, name: saveName });
+        updateTab(tabId, { request: { ...r, name: saveName }, dirty: false });
         message.success('Guardado');
         setSaveModal(false);
       } catch (e: any) {
@@ -178,6 +186,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       if (!saveCollId) { message.warning('Seleccioná una colección'); return; }
       const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId });
       setField({ id: nr.id, collectionId: nr.collectionId, name: nr.name });
+      updateTab(tabId, { requestId: nr.id, dirty: false });
       message.success('Guardado en colección');
       setSaveModal(false);
     }
@@ -265,26 +274,30 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           style={{ flex: 1, minWidth: 200 }}
           onPressEnter={handleSend}
         />
-        <Button type="primary" size="large" icon={<Send size={14} />} loading={sending} onClick={handleSend} style={{ height: 32 }}>Enviar</Button>
-        <Button icon={<Save size={14} />} onClick={handleSave}>Guardar</Button>
-        <div style={{ width: 1, height: 24, background: '#444', margin: '0 4px' }} />
-        <Button size="small" onClick={() => setCurlOpen(true)}>Importar cURL</Button>
-        <Button size="small" onClick={() => {
-          const es = useEnvironments.getState();
-          const cl = r.collectionId ? useCollections.getState().collections.find(c => c.id === r.collectionId) : undefined;
-          const resolved = resolveRequest(r, { globals: es.globals, environment: es.active()?.variables || [], collection: cl?.variables || [] });
-          navigator.clipboard.writeText(requestToCurl(resolved));
-          message.success('cURL copiado');
-        }}>Copiar cURL</Button>
-        <Button size="small" onClick={() => setCodeOpen(true)}>Código</Button>
+        <Button type="primary" size="large" icon={<Send size={16} />} loading={sending} onClick={handleSend} style={{ height: 36, fontWeight: 600, padding: '0 20px' }}>Enviar</Button>
+        <Button size="large" icon={<Save size={15} />} onClick={handleSave} style={{ height: 36, fontWeight: 600, padding: '0 16px' }}>Guardar</Button>
+        <div style={{ width: 1, height: 24, background: 'rgba(128,128,128,0.35)', margin: '0 2px' }} />
+        <Dropdown
+          menu={{ items: [
+            { key: 'copy', label: 'Copiar cURL', onClick: () => {
+              const es = useEnvironments.getState();
+              const cl = r.collectionId ? useCollections.getState().collections.find(c => c.id === r.collectionId) : undefined;
+              const resolved = resolveRequest(r, { globals: es.globals, environment: es.active()?.variables || [], collection: cl?.variables || [] });
+              navigator.clipboard.writeText(requestToCurl(resolved));
+              message.success('cURL copiado');
+            } },
+            { key: 'import', label: 'Importar cURL', onClick: () => setCurlOpen(true) },
+          ] }}
+          trigger={['click']}
+        >
+          <Tooltip title="cURL: copiar o importar">
+            <Button size="large" icon={<Terminal size={16} />} style={{ height: 36 }} />
+          </Tooltip>
+        </Dropdown>
+        <Tooltip title="Generar código">
+          <Button size="large" icon={<CodeXml size={16} />} onClick={() => setCodeOpen(true)} style={{ height: 36 }} />
+        </Tooltip>
       </div>
-      <Input
-        value={r.name}
-        onChange={e => setField({ name: e.target.value })}
-        placeholder="Nombre de la petición"
-        size="small"
-        style={{ marginBottom: 8, maxWidth: 300 }}
-      />
 
       <Tabs
         items={[
@@ -316,6 +329,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
                 <KVEditor
                   rows={r.headers || []}
                   onChange={(rows) => setField({ headers: rows })}
+                  keySuggestions={['Content-Type', 'Authorization', 'Accept', 'Accept-Language', 'User-Agent', 'Cache-Control', 'X-Api-Key', 'X-Request-Id', 'Origin', 'Referer', 'Cookie']}
                 />
                 <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <label style={{ fontSize: 12 }}>
@@ -411,13 +425,12 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         ]}
       />
 
-      <Modal title="Generate Code" open={codeOpen} onCancel={() => setCodeOpen(false)} footer={null} width={700}>
+      <Modal title="Generar código" open={codeOpen} onCancel={() => setCodeOpen(false)} footer={null} width={700}>
         <Select value={codeLang} onChange={setCodeLang} style={{ marginBottom: 8, width: 200 }} options={[
           { value: 'curl', label: 'cURL' },
-          { value: 'fetch', label: 'Fetch' },
           { value: 'axios', label: 'Axios' },
-          { value: 'node', label: 'Node.js' },
           { value: 'python', label: 'Python' },
+          { value: 'csharp', label: 'C# (HttpClient)' },
           { value: 'java', label: 'Java' },
         ]} />
         <Editor height="320px" language="plaintext" theme="vs-dark" value={genCode(codeLang, r)} options={{ readOnly: true, minimap: { enabled: false } }} />

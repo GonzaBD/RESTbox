@@ -38,15 +38,15 @@ export default function GlobalSearch({ style }: { style?: CSSProperties }) {
     const out: Result[] = [];
     collections.filter(c => has(c.name)).forEach(c => out.push({
       kind: 'coll', id: c.id, label: c.name, detail: '',
-      run: () => useCollections.getState().setActiveCollection(c.id),
+      run: () => { const st = useCollections.getState(); st.setActiveCollection(c.id); st.setReveal('coll:' + c.id); },
     }));
     folders.filter(f => has(f.name)).forEach(f => out.push({
       kind: 'folder', id: f.id, label: f.name, detail: collName(f.collectionId),
-      run: () => useCollections.getState().setActiveCollection(f.collectionId),
+      run: () => { const st = useCollections.getState(); st.setActiveCollection(f.collectionId); st.setReveal('folder:' + f.id); },
     }));
     requests.filter(r => has(r.name, r.url)).forEach(r => out.push({
       kind: 'req', id: r.id, label: r.name, detail: [collName(r.collectionId), r.url].filter(Boolean).join(' · '), method: r.method,
-      run: () => openSaved(r.id, r),
+      run: () => { const st = useCollections.getState(); if (r.collectionId) st.setActiveCollection(r.collectionId); st.setReveal('req:' + r.id); openSaved(r.id, r); },
     }));
     environments.filter(e => has(e.name)).forEach(e => out.push({
       kind: 'env', id: e.id, label: e.name, detail: `${e.variables?.length || 0} variable(s)`,
@@ -77,7 +77,7 @@ export default function GlobalSearch({ style }: { style?: CSSProperties }) {
         <div style={{
           position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1100, marginTop: 4, padding: 4,
           background: token.colorBgElevated, border: `1px solid ${token.colorBorderSecondary}`,
-          borderRadius: token.borderRadius, boxShadow: token.boxShadowSecondary, maxHeight: 420, overflowY: 'auto', minWidth: 360,
+          borderRadius: token.borderRadius, boxShadow: token.boxShadowSecondary, maxHeight: 420, overflowY: 'auto',
         }}>
           {results.length === 0 && (
             <div style={{ padding: '8px 10px', fontSize: 12, color: token.colorTextSecondary }}>Sin coincidencias</div>

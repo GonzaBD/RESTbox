@@ -5,6 +5,10 @@ import type { Tab, ApiRequest } from '../types/models';
 interface State {
   tabs: Tab[];
   activeId: string | null;
+  pendingCloseId: string | null;
+  requestClose: (id: string) => void;
+  confirmClose: () => void;
+  cancelClose: () => void;
   openNew: (req?: Partial<ApiRequest>) => string;
   openSaved: (requestId: string, req: ApiRequest) => string;
   close: (id: string) => void;
@@ -31,6 +35,7 @@ const blankRequest = (): ApiRequest => ({
 export const useTabs = create<State>((set, get) => ({
   tabs: [],
   activeId: null,
+  pendingCloseId: null,
   openNew: (req) => {
     const r = { ...blankRequest(), ...(req || {}) };
     const t: Tab = { id: uid(), request: r, dirty: false };
@@ -44,6 +49,17 @@ export const useTabs = create<State>((set, get) => ({
     set(s => ({ tabs: [...s.tabs, t], activeId: t.id }));
     return t.id;
   },
+  requestClose: (id) => {
+    const t = get().tabs.find(x => x.id === id);
+    if (t && t.dirty) set({ pendingCloseId: id });
+    else get().close(id);
+  },
+  confirmClose: () => {
+    const id = get().pendingCloseId;
+    set({ pendingCloseId: null });
+    if (id) get().close(id);
+  },
+  cancelClose: () => set({ pendingCloseId: null }),
   close: (id) => {
     set(s => {
       const tabs = s.tabs.filter(t => t.id !== id);

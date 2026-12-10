@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown, Progress } from 'antd';
-import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal, Search } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown, Progress, Spin } from 'antd';
+import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal, Search, ArrowUpDown } from 'lucide-react';
 import { useCollections } from '../stores/collections';
 import { importPostmanCollection, importHoppscotchCollection, isHoppscotchCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
 import { useEnvironments } from '../stores/environments';
@@ -19,6 +19,7 @@ const methodColor = (m: string) => {
   return '#8c8c8c';
 };
 import KVEditor from './KVEditor';
+import GlobalSearch from './GlobalSearch';
 import CollectionRunner from './CollectionRunner';
 import WebSocketClient from './WebSocketClient';
 import EmptyState from './EmptyState';
@@ -33,6 +34,61 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const wsState = wsOpen !== undefined ? wsOpen : internalWs;
   const setWsState = setWsOpen || setInternalWs;
   const collections = useCollections(s => s.collections);
+  const collLoaded = useCollections(s => s.loaded);
+  const collSyncing = useCollections(s => s.syncing);
+  const collSyncError = useCollections(s => s.syncError);
+  const loadedWsId = useCollections(s => s.loadedWorkspaceId);
+  const isRemote = useAuth(s => s.remote);
+  const currentWsId = useAuth(s => s.currentWorkspaceId);
+  const awaitingRemote = !!(isRemote && currentWsId && loadedWsId !== currentWsId && !collSyncError);
+  const revealKey = useCollections(s => s.revealKey);
+  const revealTs = useCollections(s => s.revealTs);
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [sortDirs, setSortDirs] = useState<Record<string, 'asc' | 'desc'>>(() => {
+    try { return JSON.parse(localStorage.getItem('restbox:collectionSort') || '{}'); } catch { return {}; }
+  });
+  const [globalSort, setGlobalSort] = useState<'asc' | 'desc' | null>(() => {
+    try { const v = localStorage.getItem('restbox:globalSort'); return v === 'asc' || v === 'desc' ? v : null; } catch { return null; }
+  });
+  const currentUserId = useAuth(s => s.currentUser?.id);
+  const manualOrderKey = `restbox:manualOrder:${currentUserId || 'anon'}:${currentWsId || 'local'}`;
+  const [manualOrder, setManualOrder] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(manualOrderKey);
+      const arr = raw ? JSON.parse(raw) : [];
+      setManualOrder(Array.isArray(arr) ? arr.filter(x => typeof x === 'string') : []);
+    } catch { setManualOrder([]); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualOrderKey]);
+  const saveManualOrder = (order: string[]) => {
+    setManualOrder(order);
+    try { localStorage.setItem(manualOrderKey, JSON.stringify(order)); } catch {}
+  };
+  const cycleGlobalSort = () => {
+    setGlobalSort(prev => {
+      const next = prev === null ? 'asc' : prev === 'asc' ? 'desc' : null;
+      try { if (next) localStorage.setItem('restbox:globalSort', next); else localStorage.removeItem('restbox:globalSort'); } catch {}
+      return next;
+    });
+  };
+  const cycleSort = (collId: string) => {
+    setSortDirs(prev => {
+      const next = { ...prev };
+      if (!next[collId]) next[collId] = 'asc';
+      else if (next[collId] === 'asc') next[collId] = 'desc';
+      else delete next[collId];
+      try { localStorage.setItem('restbox:collectionSort', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  const reqTitle = (r: any) => (
+    <span
+      title="Doble clic para renombrar"
+      onDoubleClick={(e) => { e.stopPropagation(); const n = prompt('Nuevo nombre', r.name); if (n && n !== r.name) { useCollections.getState().updateRequest(r.id, { name: n }); const ts = useTabs.getState(); ts.tabs.filter(t => t.requestId === r.id).forEach(t => ts.updateTab(t.id, { request: { ...t.request, name: n } })); } }}
+    ><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>
+  );
   const importing = useCollections(s => s.importing);
   const folders = useCollections(s => s.folders);
   const requests = useCollections(s => s.requests);
@@ -71,65 +127,135 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const [deleteEnvId, setDeleteEnvId] = useState<string | null>(null);
   const [deleteCollId, setDeleteCollId] = useState<string | null>(null);
 
-  // Build tree data for collections
-  const treeData = collections.map(c => {
-    const collFolders = folders.filter(f => f.collectionId === c.id && !f.parentId);
-    const collRequests = requests.filter(r => r.collectionId === c.id && !r.folderId);
-    const children: any[] = [];
-    // folders
-    const buildFolder = (f: Folder): any => {
-      const subFolders = folders.filter(x => x.parentId === f.id);
-      const reqs = requests.filter(r => r.folderId === f.id);
-      return {
-        title: f.name,
-        key: 'folder:' + f.id,
-        icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
-        children: [
-          ...subFolders.map(buildFolder),
-          ...reqs.map(r => ({ title: <span><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>, key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true })),
-        ],
+  // Build tree data for collections (memoized; indexed lookups instead of filter scans per node)
+  const treeData = useMemo(() => {
+    const foldersByParent = new Map<string, any[]>();
+    const rootFoldersByColl = new Map<string, any[]>();
+    folders.forEach((f: any) => {
+      if (f.parentId) {
+        const arr = foldersByParent.get(f.parentId) || [];
+        arr.push(f);
+        foldersByParent.set(f.parentId, arr);
+      } else {
+        const arr = rootFoldersByColl.get(f.collectionId) || [];
+        arr.push(f);
+        rootFoldersByColl.set(f.collectionId, arr);
+      }
+    });
+    const reqsByFolder = new Map<string, any[]>();
+    const rootReqsByColl = new Map<string, any[]>();
+    requests.forEach((r: any) => {
+      if (r.folderId) {
+        const arr = reqsByFolder.get(r.folderId) || [];
+        arr.push(r);
+        reqsByFolder.set(r.folderId, arr);
+      } else if (r.collectionId) {
+        const arr = rootReqsByColl.get(r.collectionId) || [];
+        arr.push(r);
+        rootReqsByColl.set(r.collectionId, arr);
+      }
+    });
+    const orderedCollections = manualOrder.length
+      ? [...collections].sort((a: any, b: any) => {
+          const rank = new Map(manualOrder.map((id: string, i: number) => [id, i]));
+          return (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity);
+        })
+      : globalSort
+        ? [...collections].sort((a: any, b: any) => globalSort === 'asc' ? String(a.name).localeCompare(String(b.name)) : String(b.name).localeCompare(String(a.name)))
+        : collections;
+    return orderedCollections.map(c => {
+      const sortDir = globalSort || sortDirs[c.id];
+      const byName = (a: any, b: any) => sortDir === 'asc' ? String(a.name).localeCompare(String(b.name)) : sortDir === 'desc' ? String(b.name).localeCompare(String(a.name)) : 0;
+      const collFolders = [...(rootFoldersByColl.get(c.id) || [])].sort(byName);
+      const collRequests = [...(rootReqsByColl.get(c.id) || [])].sort(byName);
+      const children: any[] = [];
+      const buildFolder = (f: Folder): any => {
+        const subFolders = [...(foldersByParent.get(f.id) || [])].sort(byName);
+        const reqs = [...(reqsByFolder.get(f.id) || [])].sort(byName);
+        return {
+          title: f.name,
+          key: 'folder:' + f.id,
+          icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
+          children: [
+            ...subFolders.map(buildFolder),
+            ...reqs.map(r => ({ title: reqTitle(r), key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true })),
+          ],
+        };
       };
-    };
-    collFolders.forEach(f => children.push(buildFolder(f)));
-    collRequests.forEach(r => children.push({ title: <span><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>, key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true }));
-    const collMenuItems = isViewer ? [
-      { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
-        const json = exportPostmanCollection(c, allFolders, allRequests);
-        const fp = await window.api.dialog.saveFile({ defaultPath: c.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-        if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
-      } },
-    ] : [
-      { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
-      { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => { const name = prompt('Nombre de carpeta'); if (name) useCollections.getState().addFolder(c.id, name); } },
-      { type: 'divider' as const },
-      { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: async () => { const name = prompt('Nuevo nombre', c.name); if (name) { try { await useCollections.getState().renameCollection(c.id, name); } catch (e: any) { if (e?.status === 409) { message.warning('Alguien modificó esta colección antes. Recargando...'); const { useAuth } = await import('../stores/auth'); if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!); } else message.error(e?.message || 'Error'); } } } },
-      { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const nc = await useCollections.getState().duplicateCollection(c.id); if (nc) message.success('Duplicado'); } },
-      { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
-        const json = exportPostmanCollection(c, allFolders, allRequests);
-        const fp = await window.api.dialog.saveFile({ defaultPath: c.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-        if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
-      } },
-      { type: 'divider' as const },
-      { key: 'delete', icon: <Trash2 size={14} />, label: 'Eliminar colección', danger: true, onClick: () => setDeleteCollId(c.id) },
-    ];
-    return {
-      title: (
-        <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', gap: 4, whiteSpace: 'nowrap' }}>
-            <span style={{ display: 'inline' }}>{c.name}{c.createdByName ? <span style={{ color: '#888', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
-            <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
-              <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: '#888' }} />
-            </Dropdown>
-          </span>
-        </Dropdown>
-      ),
-      key: 'coll:' + c.id,
-      icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
-      children,
-    };
-  });
+      collFolders.forEach(f => children.push(buildFolder(f)));
+      collRequests.forEach(r => children.push({ title: reqTitle(r), key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true }));
+      const collMenuItems = isViewer ? [
+        { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
+          const json = exportPostmanCollection(c, folders, requests);
+          const fp = await window.api.dialog.saveFile({ defaultPath: c.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+          if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
+        } },
+      ] : [
+        { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
+        { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => { const name = prompt('Nombre de carpeta'); if (name) useCollections.getState().addFolder(c.id, name); } },
+        { type: 'divider' as const },
+        { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: async () => { const name = prompt('Nuevo nombre', c.name); if (name) { try { await useCollections.getState().renameCollection(c.id, name); } catch (e: any) { if (e?.status === 409) { message.warning('Alguien modificó esta colección antes. Recargando...'); const { useAuth } = await import('../stores/auth'); if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!); } else message.error(e?.message || 'Error'); } } } },
+        { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const nc = await useCollections.getState().duplicateCollection(c.id); if (nc) message.success('Duplicado'); } },
+        { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
+          const json = exportPostmanCollection(c, folders, requests);
+          const fp = await window.api.dialog.saveFile({ defaultPath: c.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+          if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
+        } },
+        { type: 'divider' as const },
+        { key: 'delete', icon: <Trash2 size={14} />, label: 'Eliminar colección', danger: true, onClick: () => setDeleteCollId(c.id) },
+      ];
+      return {
+        title: (
+          <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', gap: 4, whiteSpace: 'nowrap' }}>
+              <span style={{ display: 'inline' }}>{c.name}{c.createdByName ? <span style={{ color: '#888', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
+              <span title={sortDir === 'asc' ? 'Ordenado A→Z · clic para Z→A' : sortDir === 'desc' ? 'Ordenado Z→A · clic para quitar orden' : 'Ordenar colecciones y peticiones'} onClick={(e) => { e.stopPropagation(); cycleSort(c.id); }} style={{ display: 'inline-flex', cursor: 'pointer' }}>
+                <ArrowUpDown size={12} style={{ opacity: sortDir ? 1 : 0.45, color: sortDir ? '#1677ff' : '#888' }} />
+              </span>
+              <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
+                <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: '#888' }} />
+              </Dropdown>
+            </span>
+          </Dropdown>
+        ),
+        key: 'coll:' + c.id,
+        icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
+        children,
+      };
+    });
+  }, [collections, folders, requests, sortDirs, isViewer, globalSort, manualOrder]);
+
+  const handleTreeDrop = (info: any) => {
+    const dragKey = String(info.dragNode?.key ?? '');
+    const dropKey = String(info.node?.key ?? '');
+    if (!dragKey.startsWith('coll:') || !dropKey.startsWith('coll:')) return;
+    if (info.dropPosition === 0) return;
+    const dragId = dragKey.slice(5);
+    const dropId = dropKey.slice(5);
+    if (dragId === dropId) return;
+    const rank = new Map(manualOrder.map((id, i) => [id, i]));
+    const current = [...collections].sort((a: any, b: any) => {
+      if (manualOrder.length) return (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity);
+      if (globalSort === 'asc') return String(a.name).localeCompare(String(b.name));
+      if (globalSort === 'desc') return String(b.name).localeCompare(String(a.name));
+      return 0;
+    }).map((c: any) => c.id);
+    const from = current.indexOf(dragId);
+    if (from < 0) return;
+    current.splice(from, 1);
+    let to = current.indexOf(dropId);
+    if (to < 0) return;
+    if (info.dropPosition === 1) to += 1;
+    current.splice(to, 0, dragId);
+    saveManualOrder(current);
+    if (globalSort) {
+      setGlobalSort(null);
+      try { localStorage.removeItem('restbox:globalSort'); } catch {}
+    }
+  };
 
   const onSelect = (keys: any[]) => {
+    setSelectedKeys(keys.map(String));
     const k = keys[0];
     if (!k) return;
     if (String(k).startsWith('req:')) {
@@ -140,6 +266,46 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       useCollections.getState().setActiveCollection(String(k).slice(5));
     }
   };
+
+  useEffect(() => {
+    if (!revealKey) return;
+    const sep = revealKey.indexOf(':');
+    const kind = revealKey.slice(0, sep);
+    const id = revealKey.slice(sep + 1);
+    let collId: string | undefined;
+    const chain: string[] = [];
+    const walkFolders = (fid?: string) => {
+      let cur = fid;
+      while (cur) {
+        chain.push('folder:' + cur);
+        cur = folders.find(x => x.id === cur)?.parentId;
+      }
+    };
+    if (kind === 'req') {
+      const r = requests.find(x => x.id === id);
+      if (!r) return;
+      collId = r.collectionId;
+      walkFolders(r.folderId);
+    } else if (kind === 'folder') {
+      const f = folders.find(x => x.id === id);
+      if (!f) return;
+      collId = f.collectionId;
+      walkFolders(f.id);
+    } else if (kind === 'coll') {
+      collId = id;
+    }
+    const expand: string[] = [];
+    if (collId) expand.push('coll:' + collId);
+    expand.push(...chain);
+    setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
+    setSelectedKeys([revealKey]);
+    if (collId) useCollections.getState().setActiveCollection(collId);
+    const t = setTimeout(() => {
+      document.querySelector('.ant-tree-node-selected')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 120);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealKey, revealTs]);
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: 'transparent' }}>
@@ -179,14 +345,45 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                       if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
                     }}>Export</Button>
                   </Space>
-                  <Tree
-                    showIcon
-                    defaultExpandAll
-                    treeData={treeData}
-                    onSelect={onSelect}
-                    style={{ background: 'transparent', padding: 4 }}
-                  />
-                  {collections.length === 0 && <EmptyState title="Sin colecciones" />}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '2px 0 6px' }}>
+                    <GlobalSearch style={{ flex: 1, minWidth: 0, width: 'auto' }} />
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<ArrowUpDown size={13} />}
+                      title={globalSort === 'asc' ? 'Orden global A→Z (colecciones, carpetas y peticiones) · clic para Z→A' : globalSort === 'desc' ? 'Orden global Z→A · clic para quitar' : 'Ordenar todo A→Z: colecciones, carpetas y peticiones (recursivo)'}
+                      onClick={cycleGlobalSort}
+                      style={globalSort ? { color: '#1677ff' } : undefined}
+                    >{globalSort === 'asc' ? 'A→Z' : globalSort === 'desc' ? 'Z→A' : 'Ordenar todo'}</Button>
+                  </div>
+                  {awaitingRemote ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#888', fontSize: 12, padding: '14px 4px' }}>
+                      <Spin size="small" /><span style={{ opacity: 0.75 }}>Cargando colecciones…</span>
+                    </div>
+                  ) : (
+                    <>
+                      {collSyncError && isRemote && (
+                        <div style={{ color: '#faad14', fontSize: 11, padding: '2px 4px 6px' }}>Sin conexión · mostrando datos locales</div>
+                      )}
+                      {collSyncing && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#888', fontSize: 12, padding: '2px 4px 6px' }}>
+                          <Spin size="small" /><span style={{ opacity: 0.75 }}>Cargando colecciones…</span>
+                        </div>
+                      )}
+                      <Tree
+                        showIcon
+                        draggable
+                        onDrop={handleTreeDrop}
+                        expandedKeys={expandedKeys}
+                        onExpand={(keys) => setExpandedKeys(keys.map(String))}
+                        selectedKeys={selectedKeys}
+                        treeData={treeData}
+                        onSelect={onSelect}
+                        style={{ background: 'transparent', padding: 4 }}
+                      />
+                      {collections.length === 0 && collLoaded && !collSyncing && <EmptyState title="Sin colecciones" />}
+                    </>
+                  )}
                 </div>
               ),
             },

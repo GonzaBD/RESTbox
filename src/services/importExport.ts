@@ -182,7 +182,7 @@ export function requestToCurl(r: ApiRequest): string {
     } else if (bt === 'multipart') {
       (r.body.multipart || []).filter(f => f.enabled !== false && f.key).forEach(f => parts.push(`-F ${q(f.type === 'file' ? `${f.key}=@${f.value ?? ''}` : `${f.key}=${f.value ?? ''}`)}`));
     } else if (bt === 'json' || bt === 'raw' || bt === 'xml' || bt === 'text' || bt === 'html' || bt === 'js') {
-      parts.push(`--data-raw ${q(r.body.raw || '')}`);
+      parts.push(`--data-raw ${q(bt === 'json' ? stripJsonComments(r.body.raw || '') : (r.body.raw || ''))}`);
     }
   }
   const url = query.length ? `${r.url || ''}${(r.url || '').includes('?') ? '&' : '?'}${query.join('&')}` : (r.url || '');
@@ -263,6 +263,28 @@ function shellSplit(input: string): string[] {
     }
   }
   if (has) out.push(cur);
+  return out;
+}
+
+export function stripJsonComments(src: string): string {
+  let out = '';
+  let i = 0;
+  let inStr = false;
+  while (i < src.length) {
+    const c = src[i];
+    if (inStr) {
+      out += c;
+      if (c === '\\') { out += src[i + 1] ?? ''; i += 2; continue; }
+      if (c === '"') inStr = false;
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; i++; continue; }
+    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === '/' && src[i + 1] === '*') { const end = src.indexOf('*/', i + 2); i = end === -1 ? src.length : end + 2; continue; }
+    out += c;
+    i++;
+  }
   return out;
 }
 

@@ -35,6 +35,7 @@ export interface RequestBody {
 }
 
 export interface RequestConfig {
+  verifySSL?: boolean;
   followRedirects?: boolean;
   timeout?: number;
   ssl?: any;

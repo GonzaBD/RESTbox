@@ -9,6 +9,12 @@ interface State {
   folders: Folder[];
   requests: ApiRequest[]; // saved requests
   loaded: boolean;
+  syncing: boolean;
+  syncError: boolean;
+  loadedWorkspaceId: string | null;
+  revealKey: string | null;
+  revealTs: number;
+  setReveal: (key: string | null) => void;
   importing: { label: string; done: number; total: number } | null;
   activeCollectionId: string | null;
   setActiveCollection: (id: string | null) => void;
@@ -35,22 +41,38 @@ export const useCollections = create<State>((set, get) => ({
   folders: [],
   requests: [],
   loaded: false,
+  syncing: false,
+  syncError: false,
+  loadedWorkspaceId: null,
+  revealKey: null,
+  revealTs: 0,
+  setReveal: (key) => set({ revealKey: key, revealTs: Date.now() }),
   importing: null,
   activeCollectionId: null,
   setActiveCollection: (id) => set({ activeCollectionId: id }),
   load: async () => {
     const data = await storage.get<any>('collections');
     if (data) {
-      set({ collections: data.collections || [], folders: data.folders || [], requests: data.requests || [], loaded: true });
+      let wsId: string | undefined;
+      try { const { useAuth } = await import('./auth'); wsId = useAuth.getState().currentWorkspaceId || undefined; } catch {}
+      const stamped = data.workspaceId as string | undefined;
+      if (!stamped || !wsId || stamped === wsId) {
+        set({ collections: data.collections || [], folders: data.folders || [], requests: data.requests || [], loaded: true });
+      } else {
+        set({ loaded: true });
+      }
     } else {
       set({ loaded: true });
     }
   },
   save: async () => {
     const { collections, folders, requests } = get();
-    await storage.set('collections', { collections, folders, requests });
+    let workspaceId: string | undefined;
+    try { const { useAuth } = await import('./auth'); const a = useAuth.getState(); workspaceId = a.remote ? (a.currentWorkspaceId || undefined) : undefined; } catch {}
+    await storage.set('collections', { workspaceId, collections, folders, requests });
   },
   loadRemote: async (workspaceId: string) => {
+    set({ syncing: true, syncError: false });
     try {
       const colls = await remoteApi.listCollections(workspaceId);
       const mappedCollections: Collection[] = [];
@@ -73,8 +95,9 @@ export const useCollections = create<State>((set, get) => ({
           });
         }
       }
-      set({ collections: mappedCollections, folders: mappedFolders, requests: mappedRequests, loaded: true });
-    } catch (e) { console.error('loadRemote collections failed', e); }
+      set({ collections: mappedCollections, folders: mappedFolders, requests: mappedRequests, loaded: true, syncing: false, syncError: false, loadedWorkspaceId: workspaceId });
+      await storage.set('collections', { workspaceId, collections: mappedCollections, folders: mappedFolders, requests: mappedRequests });
+    } catch (e) { console.error('loadRemote collections failed', e); set({ syncing: false, syncError: true }); }
   },
   addCollection: async (name) => {
     const { useAuth } = await import('./auth');

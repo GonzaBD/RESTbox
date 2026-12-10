@@ -310,6 +310,7 @@ ipcMain.handle("request:build", (_e, req) => {
 ipcMain.handle("shell:openExternal", (_e, url) => shell.openExternal(url));
 ipcMain.handle("updater:quitAndInstall", () => { if (autoUpdater) autoUpdater.quitAndInstall(); });
 ipcMain.handle("updater:check", () => { if (autoUpdater) { autoUpdater.checkForUpdatesAndNotify().catch(e => console.warn("checkForUpdates failed:", e && e.message)); return true; } return false; });
+ipcMain.handle("updater:download", () => { if (autoUpdater) { autoUpdater.downloadUpdate().catch(e => console.warn("downloadUpdate failed:", e && e.message)); return true; } return false; });
 
 // Auto-updater (electron-updater)
 let autoUpdater = null;
@@ -320,7 +321,7 @@ try {
 }
 
 if (autoUpdater) {
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false; // descargar solo tras confirmacion del usuario
   autoUpdater.autoInstallOnAppQuit = true;
   // allow unsigned updates for now (no code signing)
   autoUpdater.verifyUpdateCodeSignature = false;
@@ -338,12 +339,16 @@ if (autoUpdater) {
       transferred: progress.transferred,
     });
   });
+  autoUpdater.on("update-not-available", (info) => {
+    if (mainWindow) mainWindow.webContents.send("update-not-available", info);
+  });
   autoUpdater.on("update-downloaded", (info) => {
     console.log("[updater] Actualización descargada:", info && info.version);
     if (mainWindow) mainWindow.webContents.send("update-downloaded", info);
   });
   autoUpdater.on("error", (err) => {
     console.error("[updater] Error:", err == null ? err : err.message);
+    if (mainWindow) mainWindow.webContents.send("update-error", err == null ? "Error" : err.message);
   });
 
   app.whenReady().then(() => {

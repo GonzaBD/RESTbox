@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Modal, Form, Input, Button, Select, Space, message, Divider } from 'antd';
+import { Modal, Form, Input, Button, Select, Space, message, Divider, Switch } from 'antd';
 import { useSettings } from '../stores/settings';
 
-export default function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function Settings({ open, onClose, onCheckUpdates }: { open: boolean; onClose: () => void; onCheckUpdates?: () => void }) {
   const settings = useSettings();
   const [serverUrl, setServerUrl] = useState(settings.serverUrl);
   const [theme, setTheme] = useState(settings.theme);
+  const [verifySSL, setVerifySSL] = useState(settings.verifySSL !== false);
 
   const save = async () => {
     await settings.setServerUrl(serverUrl);
     settings.setTheme(theme as any);
+    settings.setVerifySSL(verifySSL);
     message.success('Configuración guardada');
     onClose();
   };
@@ -29,9 +31,18 @@ export default function Settings({ open, onClose }: { open: boolean; onClose: ()
         </Form.Item>
       </Form>
       <Button onClick={() => { settings.setServerUrl(serverUrl); message.success('URL del servidor guardada'); }}>Guardar URL</Button>
+      <Divider titlePlacement="start" plain>Seguridad</Divider>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+        <span>Verificar certificados SSL</span>
+        <Switch checked={verifySSL} onChange={setVerifySSL} />
+      </div>
+      <div style={{ fontSize: 12, color: '#888', marginBottom: 8 }}>
+        Activo por defecto. Desactivalo solo para peticiones a localhost o entornos de desarrollo con certificados autofirmados.
+      </div>
       <Divider titlePlacement="start" plain>Actualizaciones</Divider>
       <Space>
         <Button onClick={() => {
+          if (onCheckUpdates) { onCheckUpdates(); return; }
           const api = (window as any)?.api?.updater;
           if (api?.checkForUpdates) {
             api.checkForUpdates();
@@ -41,7 +52,7 @@ export default function Settings({ open, onClose }: { open: boolean; onClose: ()
           }
         }}>Buscar actualización</Button>
       </Space>
-      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.26</div>
+      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.27</div>
     </Modal>
   );
 }

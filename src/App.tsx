@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Layout,
   theme,
@@ -9,7 +9,8 @@ import {
   Typography,
   Dropdown,
   message,
-  Popover,
+  Modal,
+  Spin,
   Progress,
 } from "antd";
 import {
@@ -20,6 +21,7 @@ import {
   LogOut,
   Download,
   RefreshCw,
+  PanelLeft,
 } from "lucide-react";
 import {
   Panel,
@@ -39,8 +41,37 @@ import Login from "./components/Login";
 import UserManagement from "./components/UserManagement";
 import OrgManagement from "./components/OrgManagement";
 import CommandPalette from "./components/CommandPalette";
-import GlobalSearch from "./components/GlobalSearch";
 import Settings from "./components/Settings";
+
+function SidebarColumn({ children }: { children: any }) {
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("restbox:sidebarCollapsed") === "1"; } catch { return false; }
+  });
+  const panelRef = useRef<any>(null);
+  useEffect(() => {
+    try { localStorage.setItem("restbox:sidebarCollapsed", collapsed ? "1" : "0"); } catch {}
+    const panel = panelRef.current;
+    if (panel) { if (collapsed) panel.collapse(); else panel.expand(); }
+  }, [collapsed]);
+  useEffect(() => {
+    const toggle = () => setCollapsed(v => !v);
+    window.addEventListener("restbox:toggle-sidebar", toggle);
+    return () => window.removeEventListener("restbox:toggle-sidebar", toggle);
+  }, []);
+  return (
+    <Panel
+      panelRef={panelRef}
+      collapsible
+      collapsedSize={0}
+      defaultSize="20%"
+      minSize="12%"
+      maxSize="40%"
+      style={{ overflow: "hidden", visibility: collapsed ? "hidden" : "visible" }}
+    >
+      {children}
+    </Panel>
+  );
+}
 
 export default function App() {
   const loaded = useAuth((s) => s.loaded);
@@ -73,9 +104,13 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const serverUrl = useSettings((s) => s.serverUrl);
   const [apiLive, setApiLive] = useState<boolean | null>(null);
-  const [updateAvailable, setUpdateAvailable] = useState<any>(null);
+  const [updateInfo, setUpdateInfo] = useState<any>(null);
   const [updateDownloaded, setUpdateDownloaded] = useState<any>(null);
   const [updateProgress, setUpdateProgress] = useState<any>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateNoNews, setUpdateNoNews] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [lastSync, setLastSync] = useState<number | null>(null);
   useEffect(() => {
@@ -98,9 +133,11 @@ export default function App() {
   useEffect(() => {
     const api = (window as any)?.api?.updater;
     if (!api) return;
-    api.onUpdateAvailable?.((info: any) => { console.log('[updater] Disponible:', info); setUpdateAvailable(info); });
+    api.onUpdateAvailable?.((info: any) => { console.log('[updater] Disponible:', info); setUpdateInfo(info); setUpdateChecking(false); setUpdateNoNews(false); setUpdateError(null); setUpdateModalOpen(true); });
     api.onProgress?.((p: any) => { console.log('[updater] Progreso:', p); setUpdateProgress(p); });
-    api.onUpdateDownloaded?.((info: any) => { console.log('[updater] Descargada:', info); setUpdateDownloaded(info); setUpdateProgress(null); });
+    api.onUpdateDownloaded?.((info: any) => { console.log('[updater] Descargada:', info); setUpdateDownloaded(info || true); setUpdateInfo((prev: any) => prev || info); setUpdateProgress(null); setUpdateChecking(false); setUpdateModalOpen(true); });
+    api.onUpdateNotAvailable?.(() => { setUpdateChecking(false); setUpdateNoNews(true); });
+    api.onError?.((msg: any) => { console.log('[updater] Error:', msg); setUpdateChecking(false); setUpdateError(String(msg || 'Error')); setUpdateProgress(null); });
   }, []);
   useEffect(() => {
     if (!remote || !currentWorkspaceId) return;
@@ -135,7 +172,7 @@ export default function App() {
 
   const [runnerOpen, setRunnerOpen] = useState(false);
   const [wsOpen, setWsOpen] = useState(false);
-  const close = useTabs((s) => s.close);
+  const close = useTabs((s) => s.requestClose);
   const activeId = useTabs((s) => s.activeId);
 
   useEffect(() => {
@@ -225,6 +262,21 @@ export default function App() {
     { id: "orgs", label: "Gestión de organizaciones", run: () => setOrgOpen(true) },
   ];
 
+  const checkUpdatesManual = () => {
+    setUpdateNoNews(false);
+    setUpdateError(null);
+    setUpdateChecking(true);
+    (window as any)?.api?.updater?.checkForUpdates?.();
+  };
+  const openUpdater = () => {
+    setUpdateModalOpen(true);
+    if (!updateInfo && !updateDownloaded && !updateProgress) checkUpdatesManual();
+  };
+  const startUpdateDownload = () => {
+    setUpdateError(null);
+    (window as any)?.api?.updater?.downloadUpdate?.();
+  };
+
   const handleSync = async () => {
     if (!remote || !currentWorkspaceId || syncing) return;
     setSyncing(true);
@@ -283,13 +335,15 @@ export default function App() {
             gap: 8,
           }}
         >
+          <Tooltip title="Mostrar / ocultar barra lateral">
+            <Button size="small" icon={<PanelLeft size={14} />} onClick={() => window.dispatchEvent(new Event("restbox:toggle-sidebar"))} style={{ marginRight: 8 }} />
+          </Tooltip>
           <Typography.Text
             strong
             style={{ color: isDark ? "#fff" : "#000", marginRight: 8 }}
           >
             RESTbox
           </Typography.Text>
-          <GlobalSearch />
           <div style={{ flex: 1 }} />
           <Select
             size="small"
@@ -399,30 +453,16 @@ export default function App() {
                   : "API fuera de línea"}
             </span>
           </Tooltip>
-          {updateDownloaded && (
-            <Tooltip title="Instalar actualización y reiniciar">
-              <Button size="small" type="primary" icon={<Download size={14} />} onClick={() => (window as any).api.updater.quitAndInstall()} />
+          {(updateInfo || updateDownloaded) && (
+            <Tooltip title={updateDownloaded ? "Actualización lista para instalar" : updateInfo?.version ? `Nueva versión ${updateInfo.version} disponible` : "Actualización disponible"}>
+              <Button
+                size="small"
+                icon={<Download size={14} />}
+                type={updateDownloaded ? "primary" : "default"}
+                style={!updateDownloaded ? { color: "#faad14" } : undefined}
+                onClick={openUpdater}
+              />
             </Tooltip>
-          )}
-          {updateAvailable && !updateDownloaded && (
-            <Popover
-              trigger="hover"
-              placement="bottomRight"
-              content={
-                <div style={{ width: 220 }}>
-                  <div style={{ fontSize: 12, marginBottom: 6 }}>Descargando actualización...</div>
-                  <Progress percent={Math.round(updateProgress?.percent || 0)} size="small" />
-                  {updateProgress && (
-                    <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
-                      {(updateProgress.transferred / 1024 / 1024).toFixed(1)} / {(updateProgress.total / 1024 / 1024).toFixed(1)} MB
-                      {updateProgress.bytesPerSecond ? ` · ${(updateProgress.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s` : ''}
-                    </div>
-                  )}
-                </div>
-              }
-            >
-              <Button size="small" icon={<Download size={14} />} style={{ color: '#faad14' }} />
-            </Popover>
           )}
           <Dropdown
             menu={{ items: profileMenu }}
@@ -437,19 +477,14 @@ export default function App() {
         {/* Body */}
         <Layout style={{ overflow: "hidden", flex: 1 }}>
           <PanelGroup orientation="horizontal" style={{ height: "100%" }}>
-            <Panel
-              defaultSize="20%"
-              minSize="12%"
-              maxSize="40%"
-              style={{ overflow: "hidden" }}
-            >
+            <SidebarColumn>
               <Sidebar
                 runnerOpen={runnerOpen}
                 setRunnerOpen={setRunnerOpen}
                 wsOpen={wsOpen}
                 setWsOpen={setWsOpen}
               />
-            </Panel>
+            </SidebarColumn>
             <PanelResizeHandle
               style={{
                 width: 4,
@@ -469,8 +504,67 @@ export default function App() {
         onClose={() => setCpOpen(false)}
         commands={commands}
       />
-      <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} onCheckUpdates={() => { setSettingsOpen(false); openUpdater(); }} />
       <OrgManagement open={orgOpen} onClose={() => setOrgOpen(false)} />
+      <Modal title="Actualizaciones" open={updateModalOpen} onCancel={() => setUpdateModalOpen(false)} footer={null} width={440}>
+        {updateDownloaded ? (
+          <div>
+            <p style={{ marginTop: 0 }}>La actualización{updateInfo?.version ? ` a la versión ${updateInfo.version}` : ''} ya está descargada.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => setUpdateModalOpen(false)}>Más tarde</Button>
+              <Button type="primary" onClick={() => (window as any)?.api?.updater?.quitAndInstall?.()}>Instalar y reiniciar</Button>
+            </div>
+          </div>
+        ) : updateProgress ? (
+          <div>
+            <div style={{ marginBottom: 8 }}>Descargando actualización…</div>
+            <Progress percent={Math.round(updateProgress.percent || 0)} />
+            <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>
+              {(updateProgress.transferred / 1024 / 1024).toFixed(1)} / {(updateProgress.total / 1024 / 1024).toFixed(1)} MB
+              {updateProgress.bytesPerSecond ? ` · ${(updateProgress.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s` : ''}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+              <Button onClick={() => setUpdateModalOpen(false)}>Cerrar (sigue descargando)</Button>
+            </div>
+          </div>
+        ) : updateChecking ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0' }}>
+            <Spin size="small" /><span>Buscando actualizaciones…</span>
+          </div>
+        ) : updateError ? (
+          <div>
+            <p style={{ marginTop: 0, color: '#ff4d4f' }}>No se pudo completar la actualización: {updateError}</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => setUpdateModalOpen(false)}>Cerrar</Button>
+              <Button type="primary" onClick={checkUpdatesManual}>Reintentar</Button>
+            </div>
+          </div>
+        ) : updateInfo ? (
+          <div>
+            <p style={{ marginTop: 0 }}>Hay una nueva versión disponible{updateInfo.version ? ` (${updateInfo.version})` : ''}.</p>
+            <p style={{ color: '#888', fontSize: 12 }}>Se descarga solo si confirmás. Podés seguir trabajando mientras tanto.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => setUpdateModalOpen(false)}>Más tarde</Button>
+              <Button type="primary" onClick={startUpdateDownload}>Descargar ahora</Button>
+            </div>
+          </div>
+        ) : updateNoNews ? (
+          <div>
+            <p style={{ marginTop: 0 }}>Estás al día. No hay actualizaciones para descargar.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button onClick={() => setUpdateModalOpen(false)}>Cerrar</Button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <p style={{ marginTop: 0 }}>Todavía no se buscó.</p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <Button onClick={() => setUpdateModalOpen(false)}>Cerrar</Button>
+              <Button type="primary" onClick={checkUpdatesManual}>Buscar ahora</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </ConfigProvider>
   );
 }

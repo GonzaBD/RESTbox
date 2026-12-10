@@ -1,4 +1,5 @@
-import { Table, Input, Checkbox, Button } from 'antd';
+import { useState } from 'react';
+import { Table, Input, Checkbox, Button, theme } from 'antd';
 import { Plus, Trash2 } from 'lucide-react';
 import { uid } from '../utils/id';
 import VarInput from './VarInput';
@@ -11,16 +12,72 @@ interface Props {
   showDescription?: boolean;
   showType?: boolean;
   typeOptions?: { label: string; value: string }[];
+  keySuggestions?: string[];
 }
 
-export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions }: Props) {
+function SuggestInput({ value, onChange, options, placeholder, size }: {
+  value: string;
+  onChange: (v: string) => void;
+  options: string[];
+  placeholder?: string;
+  size?: 'small' | 'middle' | 'large';
+}) {
+  const { token } = theme.useToken();
+  const [open, setOpen] = useState(false);
+  const q = (value || '').toLowerCase();
+  const matches = (open ? options.filter(o => o !== value && o.toLowerCase().includes(q)) : [])
+    .sort((a, b) => Number(!a.toLowerCase().startsWith(q)) - Number(!b.toLowerCase().startsWith(q)))
+    .slice(0, 8);
+  return (
+    <div style={{ position: 'relative' }}>
+      <Input
+        size={size}
+        value={value}
+        placeholder={placeholder}
+        onChange={e => { onChange(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+      />
+      {matches.length > 0 && (
+        <div style={{
+          position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 1100, marginTop: 2, padding: 4,
+          background: token.colorBgElevated, border: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: token.borderRadius, boxShadow: token.boxShadowSecondary, maxHeight: 220, overflowY: 'auto',
+        }}>
+          {matches.map(o => (
+            <div
+              key={o}
+              onMouseDown={e => { e.preventDefault(); onChange(o); setOpen(false); }}
+              style={{ padding: '4px 8px', borderRadius: token.borderRadiusSM, cursor: 'pointer', fontSize: 12, color: token.colorText, fontFamily: 'monospace' }}
+              onMouseEnter={e => { e.currentTarget.style.background = token.controlItemBgActive; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+            >{o}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions, keySuggestions }: Props) {
   const update = (id: string, patch: any) => onChange(rows.map(r => r.id === id ? { ...r, ...patch } : r));
   const remove = (id: string) => onChange(rows.filter(r => r.id !== id));
   const add = () => onChange([...rows, { id: uid(), key: '', value: '', enabled: true, description: '', type: 'text' }]);
 
+  const valueSuggestionsFor = (r: any): string[] | undefined => {
+    if (!keySuggestions) return undefined;
+    const k = (r.key || '').toLowerCase();
+    if (k === 'content-type') return ['application/json', 'application/xml', 'text/plain', 'text/html', 'application/x-www-form-urlencoded', 'multipart/form-data'];
+    if (k === 'accept') return ['application/json', 'text/plain', '*/*'];
+    if (k === 'authorization') return ['Bearer {{token}}', 'Bearer '];
+    return undefined;
+  };
+
   const columns: any[] = [
     { title: '', dataIndex: 'enabled', width: 40, render: (_: any, r: any) => <Checkbox checked={r.enabled} onChange={e => update(r.id, { enabled: e.target.checked })} /> },
-    { title: 'Key', dataIndex: 'key', render: (_: any, r: any) => <VarInput size="small" value={r.key} placeholder={keyPlaceholder} onChange={e => update(r.id, { key: e.target.value })} /> },
+    { title: 'Key', dataIndex: 'key', render: (_: any, r: any) => keySuggestions
+      ? <SuggestInput size="small" value={r.key} placeholder={keyPlaceholder} options={keySuggestions} onChange={v => update(r.id, { key: v })} />
+      : <VarInput size="small" value={r.key} placeholder={keyPlaceholder} onChange={e => update(r.id, { key: e.target.value })} /> },
   ];
   if (showType) {
     columns.push({ title: 'Type', dataIndex: 'type', width: 90, render: (_: any, r: any) => (
@@ -34,8 +91,9 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
         const p = await window.api.dialog.openFile({ properties: ['openFile'] });
         if (p && p[0]) update(r.id, { value: p[0], filePath: p[0] });
       }}>...</Button>} />
-    : <VarInput size="small" value={r.value} placeholder={valuePlaceholder} onChange={e => update(r.id, { value: e.target.value })} />
-  });
+    : valueSuggestionsFor(r)
+      ? <SuggestInput size="small" value={r.value} placeholder={valuePlaceholder} options={valueSuggestionsFor(r)!} onChange={v => update(r.id, { value: v })} />
+      : <VarInput size="small" value={r.value} placeholder={valuePlaceholder} onChange={e => update(r.id, { value: e.target.value })} /> });
   if (showDescription) {
     columns.push({ title: 'Description', dataIndex: 'description', render: (_: any, r: any) => <Input size="small" value={r.description} onChange={e => update(r.id, { description: e.target.value })} /> });
   }

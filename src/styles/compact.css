@@ -25,5 +25,21 @@
 ::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.4); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
+.resp-handle:hover { background: #1677ff !important; }
+
 /* Utility */
 .compact-space { gap: 4px; }
+/* Request tabs */
+.restbox-tabs .ant-tabs-nav { margin: 0 !important; }
+.restbox-tabs .ant-tabs-nav::before { border-bottom: none !important; }
+.restbox-tabs .ant-tabs-tab {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 8px 8px 0 0 !important;
+  margin: 0 2px !important;
+  padding: 5px 10px !important;
+}
+.restbox-tabs .ant-tabs-tab:hover { background: rgba(128,128,128,0.14) !important; }
+.restbox-tabs .ant-tabs-tab-active { background: rgba(22,119,255,0.14) !important; }
+.restbox-tabs .ant-tabs-tab-active .restbox-tab-name { font-weight: 600; }
+.restbox-tabs .ant-tabs-ink-bar { display: none !important; }

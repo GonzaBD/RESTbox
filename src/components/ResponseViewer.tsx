@@ -12,8 +12,8 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
 
   if (!res)
     return (
-      <div style={{ color: "#888", padding: 16 }}>
-        No hay respuesta para mostrar, primero debe ejecutar una petición.
+      <div style={{ color: "#888", padding: 24, textAlign: "center" }}>
+        Todavía no hay respuesta. Ejecutá una petición para verla acá.
       </div>
     );
 

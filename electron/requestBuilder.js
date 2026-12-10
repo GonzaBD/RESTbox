@@ -1,4 +1,5 @@
 const { randomUUID } = require('crypto');
+const https = require('https');
 
 function toArray(v) { return Array.isArray(v) ? v : []; }
 
@@ -165,6 +166,9 @@ function buildRequest(req) {
     validateStatus: () => true,
     responseType: 'arraybuffer',
   };
+  if (r.config?.verifySSL === false || r.verifySSL === false) {
+    config.httpsAgent = new https.Agent({ rejectUnauthorized: false });
+  }
 
   // if duplicate params, append to url manually
   if (hasDup) {
