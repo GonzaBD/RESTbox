@@ -128,6 +128,7 @@ export default function App() {
     socket.on('environment.created', () => loadEnvRemote(currentWorkspaceId));
     socket.on('environment.updated', () => loadEnvRemote(currentWorkspaceId));
     socket.on('environment.deleted', () => loadEnvRemote(currentWorkspaceId));
+    socket.on('globals.updated', () => loadEnvRemote(currentWorkspaceId));
     return () => {
       socket.emit('unsubscribe:workspace', currentWorkspaceId);
       socket.disconnect();
@@ -452,7 +453,6 @@ export default function App() {
               style={{ overflow: "hidden" }}
             >
               <Sidebar
-                onOpenUsers={() => setUmOpen(true)}
                 runnerOpen={runnerOpen}
                 setRunnerOpen={setRunnerOpen}
                 wsOpen={wsOpen}

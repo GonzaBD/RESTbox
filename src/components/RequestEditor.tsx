@@ -144,6 +144,8 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
 
   const handleSave = () => {
     setSaveName(r.name);
+    const active = useCollections.getState().activeCollectionId;
+    setSaveCollId(active && collections.some(c => c.id === active) ? active : undefined);
     setSaveModal(true);
   };
 
@@ -168,7 +170,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         }
       }
     } else {
-      if (!saveCollId) { message.warning('Select a collection'); return; }
+      if (!saveCollId) { message.warning('Seleccioná una colección'); return; }
       const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId });
       setField({ id: nr.id, collectionId: nr.collectionId, name: nr.name });
       message.success('Guardado en colección');
@@ -368,11 +370,15 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
             key: 'scripts',
             label: 'Scripts',
             children: (
-              <div>
-                <div style={{ marginBottom: 4, fontWeight: 600 }}>Pre-request Script</div>
-                <Editor height="160px" language="javascript" theme="vs-dark" value={r.preScript || ''} onChange={(v) => setField({ preScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
-                <div style={{ marginTop: 8, marginBottom: 4, fontWeight: 600 }}>Post-response Script</div>
-                <Editor height="160px" language="javascript" theme="vs-dark" value={r.postScript || ''} onChange={(v) => setField({ postScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ marginBottom: 4, fontWeight: 600 }}>Pre-request Script</div>
+                  <Editor height="220px" language="javascript" theme="vs-dark" value={r.preScript || ''} onChange={(v) => setField({ preScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ marginBottom: 4, fontWeight: 600 }}>Post-response Script</div>
+                  <Editor height="220px" language="javascript" theme="vs-dark" value={r.postScript || ''} onChange={(v) => setField({ postScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                </div>
               </div>
             ),
           },
@@ -416,11 +422,11 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         ]} />
         <Editor height="320px" language="plaintext" theme="vs-dark" value={genCode(codeLang, r)} options={{ readOnly: true, minimap: { enabled: false } }} />
       </Modal>
-      <Modal title="Save Request" open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)}>
-        <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Name" style={{ marginBottom: 8 }} />
+      <Modal title="Guardar petición" open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)} okText="Guardar" cancelText="Cancelar">
+        <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Nombre" style={{ marginBottom: 8 }} />
         {!r.collectionId && (
           <Select
-            placeholder="Select collection"
+            placeholder="Seleccionar colección"
             style={{ width: '100%' }}
             value={saveCollId}
             onChange={setSaveCollId}

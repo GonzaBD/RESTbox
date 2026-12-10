@@ -42,8 +42,8 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
 
   return (
     <div>
-      <Table size="small" pagination={false} dataSource={rows} columns={columns} rowKey="id" />
-      <Button size="small" icon={<Plus size={14} />} onClick={add} style={{ marginTop: 8 }}>Add</Button>
+      <Table size="small" pagination={false} locale={{ emptyText: 'Sin elementos, usá Agregar para sumar uno' }} dataSource={rows} columns={columns} rowKey="id" />
+      <Button size="small" icon={<Plus size={14} />} onClick={add} style={{ marginTop: 8 }}>Agregar</Button>
     </div>
   );
 }

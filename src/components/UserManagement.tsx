@@ -50,7 +50,7 @@ export default function UserManagement({ open, onClose }: { open: boolean; onClo
           <Button htmlType="submit" type="primary">Crear</Button>
         </Form>
       )}
-      <Table size="small" dataSource={users} columns={columns} rowKey="id" pagination={false} />
+      <Table size="small" locale={{ emptyText: 'Sin usuarios registrados' }} dataSource={users} columns={columns} rowKey="id" pagination={false} />
     </Modal>
   );
 }

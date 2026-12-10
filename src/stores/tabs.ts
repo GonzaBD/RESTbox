@@ -16,7 +16,7 @@ interface State {
 
 const blankRequest = (): ApiRequest => ({
   id: uid(),
-  name: 'Petición sin título',
+  name: 'Nueva petición',
   method: 'GET',
   url: '',
   params: [],

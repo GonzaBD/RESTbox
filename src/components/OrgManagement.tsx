@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Input, Select, Button, Space, message, List, Tag, Popconfirm } from 'antd';
+import { Modal, Input, Select, Button, Space, message, List, Tag, Popconfirm, Divider } from 'antd';
 import { useAuth } from '../stores/auth';
 import { remoteApi } from '../services/remoteApi';
 
@@ -82,24 +82,22 @@ export default function OrgManagement({ open, onClose }: { open: boolean; onClos
   };
 
   return (
-    <Modal title="Gestión de organizaciones" open={open} onCancel={onClose} footer={null} width={720}>
+    <Modal title="Gestión de organizaciones" open={open} onCancel={onClose} footer={null} width={900}>
       {!auth.remote && (
         <div style={{ color: '#faad14', marginBottom: 12 }}>
           Iniciá sesión con una cuenta del servidor para gestionar organizaciones.
         </div>
       )}
-      <Space direction="vertical" style={{ width: '100%' }} size="middle">
-        <div>
-          <h4>Crear organización</h4>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'start' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <Divider titlePlacement="start" plain style={{ margin: "8px 0" }}>Crear organización</Divider>
           <Space>
             <Input placeholder="Nombre" value={newOrgName} onChange={e => setNewOrgName(e.target.value)} />
             <Input placeholder="Slug" value={newOrgSlug} onChange={e => setNewOrgSlug(e.target.value)} />
             <Button type="primary" loading={loading} onClick={createOrg}>Crear</Button>
           </Space>
-        </div>
 
-        <div>
-          <h4>Organización actual</h4>
+          <Divider titlePlacement="start" plain style={{ margin: "8px 0" }}>Organización actual</Divider>
           <Select
             style={{ width: 240 }}
             value={currentOrgId || undefined}
@@ -107,49 +105,48 @@ export default function OrgManagement({ open, onClose }: { open: boolean; onClos
             options={orgs.map((o: any) => ({ value: o.id, label: o.name }))}
             placeholder="Seleccionar organización"
           />
-        </div>
 
-        {currentOrgId && (
-          <>
-            <div>
-              <h4>Crear workspace</h4>
+          {currentOrgId && (
+            <>
+              <Divider titlePlacement="start" plain style={{ margin: "8px 0" }}>Crear workspace</Divider>
               <Space>
                 <Input placeholder="Nombre del workspace" value={newWsName} onChange={e => setNewWsName(e.target.value)} />
                 <Button loading={loading} onClick={createWorkspace}>Crear</Button>
               </Space>
-            </div>
+            </>
+          )}
+        </div>
 
-            <div>
-              <h4>Invitar miembro</h4>
-              <Space>
-                <Input placeholder="Email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} />
-                <Select value={inviteRole} onChange={setInviteRole} style={{ width: 120 }}
-                  options={[{ value: 'admin', label: 'Admin' }, { value: 'editor', label: 'Editor' }, { value: 'viewer', label: 'Lector' }]} />
-                <Button type="primary" loading={loading} onClick={invite}>Invitar</Button>
-              </Space>
-              <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>El usuario debe estar registrado primero.</div>
-            </div>
+        {currentOrgId && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <Divider titlePlacement="start" plain style={{ margin: "8px 0" }}>Invitar miembro</Divider>
+            <Space>
+              <Input placeholder="Email" value={inviteEmail} onChange={e => setInviteEmail(e.target.value)} />
+              <Select value={inviteRole} onChange={setInviteRole} style={{ width: 120 }}
+                options={[{ value: 'admin', label: 'Admin' }, { value: 'editor', label: 'Editor' }, { value: 'viewer', label: 'Lector' }]} />
+              <Button type="primary" loading={loading} onClick={invite}>Invitar</Button>
+            </Space>
+            <div style={{ fontSize: 11, color: '#888', marginTop: -6 }}>El usuario debe estar registrado primero.</div>
 
-            <div>
-              <h4>Miembros</h4>
-              <List
-                dataSource={members}
-                renderItem={(m: any) => (
-                  <List.Item actions={
-                    m.user_id !== auth.currentUser?.id ? [
-                      <Popconfirm title="¿Eliminar miembro?" onConfirm={() => removeMember(m.user_id)}>
-                        <Button size="small" danger>Eliminar</Button>
-                      </Popconfirm>
-                    ] : []
-                  }>
-                    <List.Item.Meta title={m.name || m.email} description={<><Tag>{m.role}</Tag> {m.email}</>} />
-                  </List.Item>
-                )}
-              />
-            </div>
-          </>
+            <Divider titlePlacement="start" plain style={{ margin: "8px 0" }}>Miembros</Divider>
+            <List
+              locale={{ emptyText: 'Sin miembros en esta organización' }}
+              dataSource={members}
+              renderItem={(m: any) => (
+                <List.Item actions={
+                  m.user_id !== auth.currentUser?.id ? [
+                    <Popconfirm title="¿Eliminar miembro?" onConfirm={() => removeMember(m.user_id)}>
+                      <Button size="small" danger>Eliminar</Button>
+                    </Popconfirm>
+                  ] : []
+                }>
+                  <List.Item.Meta title={m.name || m.email} description={<><Tag>{m.role}</Tag> {m.email}</>} />
+                </List.Item>
+              )}
+            />
+          </div>
         )}
-      </Space>
+      </div>
     </Modal>
   );
 }

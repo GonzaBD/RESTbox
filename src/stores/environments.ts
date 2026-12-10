@@ -19,7 +19,7 @@ interface State {
   setActive: (id: string | null) => Promise<void>;
   active: () => Environment | undefined;
   globals: KV[];
-  setGlobals: (vars: KV[]) => void;
+  setGlobals: (vars: KV[]) => Promise<void>;
 }
 
 export const useEnvironments = create<State>((set, get) => ({
@@ -47,6 +47,8 @@ export const useEnvironments = create<State>((set, get) => ({
         const activeId = s.activeId && mapped.some((m: any) => m.id === s.activeId) ? s.activeId : (mapped[0]?.id || null);
         return { environments: mapped.map((e: any) => ({ ...e, active: e.id === activeId })), activeId, loaded: true };
       });
+      const globals = await remoteApi.getGlobals(workspaceId);
+      set({ globals });
     } catch (e) { console.error('loadRemote envs failed', e); }
   },
   add: async (name) => {
@@ -88,9 +90,9 @@ export const useEnvironments = create<State>((set, get) => ({
   duplicate: async (id) => {
     const e = get().environments.find(x => x.id === id);
     if (!e) return undefined;
-    const copy: Environment = { ...e, id: uid(), name: e.name + ' Copy', active: false, variables: e.variables.map(v => ({ ...v, id: uid() })) };
-    set(s => ({ environments: [...s.environments, copy] }));
-    get().save();
+    const created = await get().add(e.name + ' Copy');
+    await get().updateVars(created.id, e.variables.map(v => ({ ...v, id: uid() })));
+    const copy = get().environments.find(x => x.id === created.id) || created;
     return copy;
   },
   updateVars: async (id, vars) => {
@@ -110,5 +112,13 @@ export const useEnvironments = create<State>((set, get) => ({
     get().save();
   },
   active: () => get().environments.find(e => e.id === get().activeId),
-  setGlobals: (vars) => { set({ globals: vars }); get().save(); },
+  setGlobals: async (vars) => {
+    set({ globals: vars });
+    get().save();
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote && auth.currentWorkspaceId) {
+      try { await remoteApi.setGlobals(auth.currentWorkspaceId, vars); } catch (e) { console.error('remote setGlobals failed', e); }
+    }
+  },
 }));

@@ -162,26 +162,31 @@ function requestToPostman(r: ApiRequest): any {
 
 export function requestToCurl(r: ApiRequest): string {
   const parts: string[] = ['curl'];
+  const q = (s: any) => `'${String(s ?? '').replace(/'/g, "'\\''")}'`;
+  const query: string[] = (r.params || []).filter(p => p.enabled !== false && p.key).map(p => `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value ?? '')}`);
   if (r.method && r.method !== 'GET') parts.push(`-X ${r.method}`);
-  // headers
+  if (r.config?.followRedirects) parts.push('-L');
   (r.headers || []).filter(h => h.enabled !== false && h.key).forEach(h => {
-    parts.push(`-H '${h.key}: ${h.value}'`);
+    parts.push(`-H ${q(`${h.key}: ${h.value ?? ''}`)}`);
   });
-  // auth
-  if (r.auth?.type === 'basic') parts.push(`-u '${r.auth.username}:${r.auth.password}'`);
-  if (r.auth?.type === 'bearer' || r.auth?.type === 'jwt') parts.push(`-H 'Authorization: Bearer ${r.auth.token}'`);
-  if (r.auth?.type === 'apikey' && r.auth.in !== 'query') parts.push(`-H '${r.auth.key}: ${r.auth.value}'`);
-  // body
-  if (r.body?.type && r.body.type !== 'none') {
-    if (r.body.type === 'json' || r.body.type === 'raw' || r.body.type === 'xml' || r.body.type === 'text' || r.body.type === 'html' || r.body.type === 'js') {
-      parts.push(`-d '${(r.body.raw || '').replace(/'/g, "'\\''")}'`);
-    } else if (r.body.type === 'form') {
-      const data = (r.body.form || []).filter(f => f.enabled !== false).map(f => `${encodeURIComponent(f.key)}=${encodeURIComponent(f.value)}`).join('&');
-      parts.push(`-d '${data}'`);
+  if (r.auth?.type === 'basic') parts.push(`-u ${q(`${r.auth.username ?? ''}:${r.auth.password ?? ''}`)}`);
+  if (r.auth?.type === 'bearer' || r.auth?.type === 'jwt') parts.push(`-H ${q(`Authorization: Bearer ${r.auth.token ?? ''}`)}`);
+  if (r.auth?.type === 'apikey') {
+    if (r.auth.in === 'query') query.push(`${encodeURIComponent(r.auth.key ?? '')}=${encodeURIComponent(r.auth.value ?? '')}`);
+    else parts.push(`-H ${q(`${r.auth.key ?? ''}: ${r.auth.value ?? ''}`)}`);
+  }
+  const bt = r.body?.type;
+  if (bt && bt !== 'none') {
+    if (bt === 'form') {
+      (r.body.form || []).filter(f => f.enabled !== false && f.key).forEach(f => parts.push(`--data-urlencode ${q(`${f.key}=${f.value ?? ''}`)}`));
+    } else if (bt === 'multipart') {
+      (r.body.multipart || []).filter(f => f.enabled !== false && f.key).forEach(f => parts.push(`-F ${q(f.type === 'file' ? `${f.key}=@${f.value ?? ''}` : `${f.key}=${f.value ?? ''}`)}`));
+    } else if (bt === 'json' || bt === 'raw' || bt === 'xml' || bt === 'text' || bt === 'html' || bt === 'js') {
+      parts.push(`--data-raw ${q(r.body.raw || '')}`);
     }
   }
-  parts.push(`'${r.url}'`);
-  // query params appended? curl url should include; but params separate. Append to url if present
+  const url = query.length ? `${r.url || ''}${(r.url || '').includes('?') ? '&' : '?'}${query.join('&')}` : (r.url || '');
+  parts.push(q(url));
   return parts.join(' \\\n  ');
 }
 
@@ -255,4 +260,79 @@ export function parseCurl(curl: string): Partial<ApiRequest> {
     r.auth = { type: 'basic', username: user, password: pass };
   }
   return r;
+}
+// ---------- Hoppscotch (formato nativo de colecciones personales) ----------
+export function isHoppscotchCollection(j: any): boolean {
+  return !!j && typeof j === 'object' && !j.info && Array.isArray(j.requests) && Array.isArray(j.folders);
+}
+
+const hopVar = (s: any): string => String(s ?? '').replace(/<<\s*([^>]+?)\s*>>/g, '{{$1}}');
+
+function hopKV(rows: any[]): KV[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.filter(x => x && x.key).map(x => ({ id: uid(), key: hopVar(x.key), value: hopVar(x.value), enabled: x.active !== false }));
+}
+
+function hopAuth(a: any): any {
+  if (!a || a.authType === 'inherit' || a.authType === 'none') return { type: 'none' };
+  if (a.authType === 'bearer') return { type: 'bearer', token: hopVar(a.token) };
+  if (a.authType === 'basic') return { type: 'basic', username: hopVar(a.username), password: hopVar(a.password) };
+  if (a.authType === 'api-key') return { type: 'apikey', key: hopVar(a.key), value: hopVar(a.value), in: a.addTo === 'QUERY_PARAMS' ? 'query' : 'header' };
+  return { type: 'none' };
+}
+
+function hopBody(b: any): any {
+  if (!b || !b.contentType) return { type: 'none' };
+  const raw = hopVar(b.body);
+  if (b.contentType === 'application/json') return { type: 'json', raw };
+  if (b.contentType === 'application/x-www-form-urlencoded') {
+    const form: KV[] = raw.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+      const i = l.indexOf(':');
+      return { id: uid(), key: i > 0 ? l.slice(0, i).trim() : l, value: i > 0 ? l.slice(i + 1).trim() : '', enabled: true };
+    });
+    return { type: 'form', form };
+  }
+  return { type: 'raw', raw };
+}
+
+export function importHoppscotchCollection(json: any): { collection: Collection; folders: Folder[]; requests: ApiRequest[] } {
+  const coll: Collection = {
+    id: uid(),
+    name: json.name || 'Colección importada',
+    description: json.description || undefined,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    variables: (Array.isArray(json.variables) ? json.variables : []).map((v: any) => ({ id: uid(), key: v.key, value: hopVar(v.currentValue || v.initialValue), enabled: true })),
+  };
+  const folders: Folder[] = [];
+  const requests: ApiRequest[] = [];
+
+  const walk = (node: any, parentId?: string) => {
+    for (const r of node.requests || []) {
+      requests.push({
+        id: uid(),
+        name: r.name || 'Request',
+        method: String(r.method || 'GET').toUpperCase(),
+        url: hopVar(r.endpoint),
+        params: hopKV(r.params),
+        headers: hopKV(r.headers),
+        auth: hopAuth(r.auth),
+        body: hopBody(r.body),
+        config: { timeout: 30000, followRedirects: true },
+        collectionId: coll.id,
+        folderId: parentId,
+        preScript: r.preRequestScript || undefined,
+        tests: r.testScript || undefined,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    }
+    for (const f of node.folders || []) {
+      const folder: Folder = { id: uid(), name: f.name || 'Carpeta', collectionId: coll.id, parentId, order: 0 };
+      folders.push(folder);
+      walk(f, folder.id);
+    }
+  };
+  walk(json);
+  return { collection: coll, folders, requests };
 }

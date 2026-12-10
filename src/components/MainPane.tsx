@@ -1,6 +1,6 @@
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels';
 import { Tabs, Button } from 'antd';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, Box } from 'lucide-react';
 import { useTabs } from '../stores/tabs';
 import RequestEditor from './RequestEditor';
 import ResponseViewer from './ResponseViewer';
@@ -45,7 +45,7 @@ export default function MainPane() {
           items={tabItems}
           type="card"
           size="small"
-          tabBarExtraContent={<Button icon={<Plus size={14} />} size="small" onClick={() => openNew()} />}
+          tabBarExtraContent={{ left: <Button icon={<Plus size={14} />} size="small" onClick={() => openNew()} style={{ margin: '4px 12px 4px 8px' }}>Nueva petición</Button> }}
         />
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
@@ -64,7 +64,10 @@ export default function MainPane() {
             </Panel>
           </PanelGroup>
         ) : (
-          <div style={{ padding: 24, color: '#888' }}>No tab open. Click + to create one.</div>
+          <div style={{ height: '100%', color: '#888', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
+            <Box size={120} strokeWidth={1} style={{ opacity: 0.2 }} />
+            <span>No hay ninguna pestaña abierta. Hacé clic en + para crear una.</span>
+          </div>
         )}
       </div>
     </div>

@@ -30,6 +30,7 @@ export default function CommandPalette({ open, onClose, commands }: { open: bool
       />
       <List
         style={{ maxHeight: 320, overflow: 'auto', marginTop: 8 }}
+        locale={{ emptyText: 'Sin coincidencias' }}
         dataSource={filtered}
         renderItem={(c) => (
           <List.Item

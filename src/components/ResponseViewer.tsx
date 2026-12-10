@@ -148,6 +148,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
     <Table
       size="small"
       pagination={false}
+      locale={{ emptyText: 'La respuesta no trajo headers' }}
       dataSource={headers}
       columns={[
         { title: "Key", dataIndex: "key" },

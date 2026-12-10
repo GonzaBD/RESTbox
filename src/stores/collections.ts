@@ -9,6 +9,8 @@ interface State {
   folders: Folder[];
   requests: ApiRequest[]; // saved requests
   loaded: boolean;
+  activeCollectionId: string | null;
+  setActiveCollection: (id: string | null) => void;
   load: () => Promise<void>;
   save: () => Promise<void>;
   loadRemote: (workspaceId: string) => Promise<void>;
@@ -32,6 +34,8 @@ export const useCollections = create<State>((set, get) => ({
   folders: [],
   requests: [],
   loaded: false,
+  activeCollectionId: null,
+  setActiveCollection: (id) => set({ activeCollectionId: id }),
   load: async () => {
     const data = await storage.get<any>('collections');
     if (data) {
@@ -129,10 +133,16 @@ export const useCollections = create<State>((set, get) => ({
     if (!c) return undefined;
     const newId = uid();
     const copy: Collection = { ...c, id: newId, name: c.name + ' Copy', createdAt: Date.now(), updatedAt: Date.now() };
-    const folders = get().folders.filter(f => f.collectionId === id).map(f => ({ ...f, id: uid(), collectionId: newId }));
+    const origFolders = get().folders.filter(f => f.collectionId === id);
     const folderMap: Record<string, string> = {};
-    get().folders.filter(f => f.collectionId === id).forEach((f, i) => { folderMap[f.id] = folders[i].id; });
+    origFolders.forEach(f => { folderMap[f.id] = uid(); });
+    const folders = origFolders.map(f => ({ ...f, id: folderMap[f.id], collectionId: newId, parentId: f.parentId ? folderMap[f.parentId] : undefined }));
     const requests = get().requests.filter(r => r.collectionId === id).map(r => ({ ...r, id: uid(), collectionId: newId, folderId: r.folderId ? folderMap[r.folderId] : undefined, createdAt: Date.now(), updatedAt: Date.now() }));
+    const { useAuth } = await import('./auth');
+    if (useAuth.getState().remote) {
+      await get().importCollection(copy, folders, requests);
+      return copy;
+    }
     set(s => ({
       collections: [...s.collections, copy],
       folders: [...s.folders, ...folders],
@@ -142,15 +152,37 @@ export const useCollections = create<State>((set, get) => ({
     return copy;
   },
   addFolder: async (collectionId, name, parentId) => {
-    const f: Folder = { id: uid(), name, collectionId, parentId, order: 0 };
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    let id = uid();
+    if (auth.remote) {
+      try { const rf = await remoteApi.createFolder(collectionId, { name, parentId }); id = rf.id; } catch (e) { console.error('remote addFolder failed', e); }
+    }
+    const f: Folder = { id, name, collectionId, parentId, order: 0 };
     set(s => ({ folders: [...s.folders, f] }));
     get().save();
     return f;
   },
   deleteFolder: async (id) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    const order = [id];
+    for (let i = 0; i < order.length; i++) {
+      get().folders.filter(f => f.parentId === order[i]).forEach(f => order.push(f.id));
+    }
+    const ids = new Set(order);
+    const reqIds = get().requests.filter(r => r.folderId && ids.has(r.folderId)).map(r => r.id);
+    if (auth.remote) {
+      for (const rid of reqIds) {
+        try { await remoteApi.deleteRequest(rid); } catch (e) { console.error('remote deleteRequest failed', e); }
+      }
+      for (const fid of [...order].reverse()) {
+        try { await remoteApi.deleteFolder(fid); } catch (e) { console.error('remote deleteFolder failed', e); }
+      }
+    }
     set(s => ({
-      folders: s.folders.filter(f => f.id !== id && f.parentId !== id),
-      requests: s.requests.filter(r => r.folderId !== id),
+      folders: s.folders.filter(f => !ids.has(f.id)),
+      requests: s.requests.filter(r => !(r.folderId && ids.has(r.folderId))),
     }));
     get().save();
   },
@@ -161,7 +193,7 @@ export const useCollections = create<State>((set, get) => ({
     if (auth.remote && req.collectionId) {
       try {
         const remote = await remoteApi.createRequest(req.collectionId, {
-          name: req.name || 'Petición sin título',
+          name: req.name || 'Nueva petición',
           method: req.method || 'GET',
           url: req.url || '',
           params: req.params || [],
@@ -180,7 +212,7 @@ export const useCollections = create<State>((set, get) => ({
     }
     const r: ApiRequest = {
       id,
-      name: req.name || 'Petición sin título',
+      name: req.name || 'Nueva petición',
       method: req.method || 'GET',
       url: req.url || '',
       params: req.params || [],
@@ -225,10 +257,22 @@ export const useCollections = create<State>((set, get) => ({
   duplicateRequest: async (id) => {
     const r = get().requests.find(x => x.id === id);
     if (!r) return undefined;
-    const copy = { ...r, id: uid(), name: r.name + ' (copy)', createdAt: Date.now(), updatedAt: Date.now() };
-    set(s => ({ requests: [...s.requests, copy] }));
-    get().save();
-    return copy;
+    return get().addRequest({
+      collectionId: r.collectionId,
+      folderId: r.folderId,
+      name: r.name + ' (copy)',
+      method: r.method,
+      url: r.url,
+      params: r.params,
+      pathParams: r.pathParams,
+      headers: r.headers,
+      auth: r.auth,
+      body: r.body,
+      config: r.config,
+      preScript: r.preScript,
+      postScript: r.postScript,
+      tests: r.tests,
+    });
   },
   moveRequest: async (id, collectionId, folderId) => {
     const { useAuth } = await import('./auth');
@@ -240,6 +284,41 @@ export const useCollections = create<State>((set, get) => ({
     get().save();
   },
   importCollection: async (coll, folders, requests) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote && auth.currentWorkspaceId) {
+      const remoteColl = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name: coll.name, description: coll.description });
+      if (coll.variables?.length) await remoteApi.updateCollection(remoteColl.id, { variables: coll.variables });
+      const folderMap: Record<string, string> = {};
+      const createFolder = async (f: Folder): Promise<string> => {
+        if (folderMap[f.id]) return folderMap[f.id];
+        const parent = f.parentId ? folders.find(x => x.id === f.parentId) : undefined;
+        const parentRemoteId = parent ? await createFolder(parent) : undefined;
+        const rf = await remoteApi.createFolder(remoteColl.id, { name: f.name, parentId: parentRemoteId });
+        folderMap[f.id] = rf.id;
+        return rf.id;
+      };
+      for (const f of folders) await createFolder(f);
+      for (let i = 0; i < requests.length; i += 8) {
+        await Promise.all(requests.slice(i, i + 8).map(r => remoteApi.createRequest(remoteColl.id, {
+          name: r.name,
+          method: r.method,
+          url: r.url,
+          params: r.params,
+          pathParams: r.pathParams || [],
+          headers: r.headers,
+          auth: r.auth,
+          body: r.body,
+          config: r.config,
+          folderId: r.folderId ? folderMap[r.folderId] : undefined,
+          preScript: r.preScript,
+          postScript: r.postScript,
+          tests: r.tests,
+        })));
+      }
+      await get().loadRemote(auth.currentWorkspaceId);
+      return;
+    }
     set(s => ({
       collections: [...s.collections, coll],
       folders: [...s.folders, ...folders],

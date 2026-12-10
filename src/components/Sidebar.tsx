@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown } from 'antd';
-import { Plus, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal } from 'lucide-react';
+import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal } from 'lucide-react';
 import { useCollections } from '../stores/collections';
-import { importPostmanCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
+import { importPostmanCollection, importHoppscotchCollection, isHoppscotchCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
 import { useEnvironments } from '../stores/environments';
 import { useHistory } from '../stores/history';
 import { useTabs } from '../stores/tabs';
@@ -25,7 +25,7 @@ import EmptyState from './EmptyState';
 
 
 
-export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen, setWsOpen }: { onOpenUsers?: () => void; runnerOpen?: boolean; setRunnerOpen?: (v: boolean) => void; wsOpen?: boolean; setWsOpen?: (v: boolean) => void; }) {
+export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }: { runnerOpen?: boolean; setRunnerOpen?: (v: boolean) => void; wsOpen?: boolean; setWsOpen?: (v: boolean) => void; }) {
   const [internalRunner, setInternalRunner] = useState(false);
   const [internalWs, setInternalWs] = useState(false);
   const runnerState = runnerOpen !== undefined ? runnerOpen : internalRunner;
@@ -74,15 +74,15 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
       return {
         title: f.name,
         key: 'folder:' + f.id,
-        icon: <FolderIcon size={14} color="#d4a017" />,
+        icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
         children: [
           ...subFolders.map(buildFolder),
-          ...reqs.map(r => ({ title: <span><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>, key: 'req:' + r.id, icon: <File size={14} />, isLeaf: true })),
+          ...reqs.map(r => ({ title: <span><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>, key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true })),
         ],
       };
     };
     collFolders.forEach(f => children.push(buildFolder(f)));
-    collRequests.forEach(r => children.push({ title: <span><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>, key: 'req:' + r.id, icon: <File size={14} />, isLeaf: true }));
+    collRequests.forEach(r => children.push({ title: <span><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>, key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true }));
     const collMenuItems = isViewer ? [
       { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
         const json = exportPostmanCollection(c, allFolders, allRequests);
@@ -106,7 +106,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
     return {
       title: (
         <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', gap: 4, whiteSpace: 'nowrap' }}>
             <span style={{ display: 'inline' }}>{c.name}{c.createdByName ? <span style={{ color: '#888', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
             <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
               <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: '#888' }} />
@@ -115,7 +115,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
         </Dropdown>
       ),
       key: 'coll:' + c.id,
-      icon: <FolderIcon size={14} color="#d4a017" />,
+      icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
       children,
     };
   });
@@ -127,6 +127,8 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
       const id = String(k).slice(4);
       const r = requests.find(x => x.id === id);
       if (r) openSaved(id, r);
+    } else if (String(k).startsWith('coll:')) {
+      useCollections.getState().setActiveCollection(String(k).slice(5));
     }
   };
 
@@ -142,7 +144,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
               children: (
                 <div>
                   <Space style={{ marginBottom: 8 }} wrap>
-                    {!isViewer && <Button size="small" icon={<Plus size={14} />} onClick={() => setCollModal(true)}>Nuevo</Button>}
+                    {!isViewer && <Button size="small" icon={<Plus size={14} />} onClick={() => setCollModal(true)}>Nueva colección</Button>}
                     <Button size="small" onClick={async () => {
                       const p = await window.api.dialog.openFile({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
                       if (p && p[0]) {
@@ -151,16 +153,15 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                           const json = JSON.parse(text || '');
                           const list = Array.isArray(json) ? json : [json];
                           for (const j of list) {
-                            const { collection, folders, requests } = importPostmanCollection(j);
-                            importCollection(collection, folders, requests);
+                            const { collection, folders, requests } = isHoppscotchCollection(j) ? importHoppscotchCollection(j) : importPostmanCollection(j);
+                            await importCollection(collection, folders, requests);
                           }
                           message.success('Importado');
                         } catch (e: any) { console.error(e); message.error('Import failed: ' + e.message); }
                       }
-                    }}>Import Postman</Button>
+                    }}><Send size={12} color="#ff6c37" style={{ verticalAlign: 'middle', marginRight: 4 }} />Importar colección</Button>
                     <Button size="small" onClick={() => setRunnerState(true)}>Runner</Button>
                     <Button size="small" onClick={() => setWsState(true)}>WebSocket</Button>
-                    <Button size="small" onClick={() => onOpenUsers?.()}>Users</Button>
                     <Button size="small" onClick={async () => {
                       const coll = allCollections[0];
                       if (!coll) { message.warning('No collection'); return; }
@@ -174,9 +175,9 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                     defaultExpandAll
                     treeData={treeData}
                     onSelect={onSelect}
-                    style={{ background: 'transparent' }}
+                    style={{ background: 'transparent', padding: 4 }}
                   />
-                  {collections.length === 0 && <EmptyState title="Sin colecciones" description="Creá una para empezar" />}
+                  {collections.length === 0 && <EmptyState title="Sin colecciones" />}
                 </div>
               ),
             },
@@ -205,7 +206,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                           for (const j of list) {
                             const { type, env } = importPostmanEnvironment(j);
                             if (type === 'globals') {
-                              useEnvironments.getState().setGlobals(env.variables);
+                              await useEnvironments.getState().setGlobals(env.variables);
                             } else {
                               const created = await addEnv(env.name);
                               await updateEnvVars(created.id, env.variables);
@@ -255,7 +256,7 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
                         </Dropdown>
                       );
                     })}
-                    {environments.length === 0 && <EmptyState title="Sin entornos" description="Creá una para empezar" />}
+                    {environments.length === 0 && <EmptyState title="Sin entornos" />}
                   </div>
                 </div>
               ),
@@ -265,9 +266,10 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
               label: 'Historial',
               children: (
                 <div>
-                  <Button size="small" danger onClick={() => clearHistory()} style={{ marginBottom: 8 }}>Clear</Button>
+                  {history.length > 0 && <Button size="small" danger onClick={() => clearHistory()} style={{ marginBottom: 8 }}>Limpiar</Button>}
                   <List
                     size="small"
+                    locale={{ emptyText: 'Sin historial todavía' }}
                     dataSource={history}
                     renderItem={(h) => (
                       <List.Item onClick={() => useTabs.getState().openNew(h.request)} style={{ cursor: 'pointer' }}>
@@ -347,9 +349,6 @@ export default function Sidebar({ onOpenUsers, runnerOpen, setRunnerOpen, wsOpen
       </div>
       <CollectionRunner open={runnerState} onClose={() => setRunnerState(false)} />
       <WebSocketClient open={wsState} onClose={() => setWsState(false)} />
-      <div style={{ padding: 8, borderTop: '1px solid #303030', fontSize: 12, flexShrink: 0, color: '#888' }}>
-        {useAuth.getState().currentUser?.username || 'Guest'}
-      </div>
     </div>
   );
 }

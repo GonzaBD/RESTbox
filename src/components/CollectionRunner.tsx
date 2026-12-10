@@ -115,7 +115,7 @@ export default function CollectionRunner({ open, onClose }: { open: boolean; onC
       {results.length > 0 && (
         <div>
           <div style={{ marginBottom: 8 }}>Summary: {passedCount}/{results.length} passed</div>
-          <Table size="small" dataSource={results} columns={columns} rowKey={(_r, i) => String(i)} pagination={{ pageSize: 20 }} />
+          <Table size="small" locale={{ emptyText: 'Ejecutá la colección para ver los resultados' }} dataSource={results} columns={columns} rowKey={(_r, i) => String(i)} pagination={{ pageSize: 20 }} />
         </div>
       )}
     </Modal>
