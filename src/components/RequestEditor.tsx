@@ -35,6 +35,8 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   const [bodyType, setBodyType] = useState(tab?.request.body.type || 'none');
   const [authType, setAuthType] = useState(tab?.request.auth.type || 'none');
   const [saveModal, setSaveModal] = useState(false);
+  const [curlOpen, setCurlOpen] = useState(false);
+  const [curlText, setCurlText] = useState('');
   const [saveCollId, setSaveCollId] = useState<string | undefined>(undefined);
   const [saveName, setSaveName] = useState('');
   const [codeOpen, setCodeOpen] = useState(false);
@@ -262,18 +264,12 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         <Button type="primary" size="large" icon={<Send size={14} />} loading={sending} onClick={handleSend} style={{ height: 32 }}>Enviar</Button>
         <Button icon={<Save size={14} />} onClick={handleSave}>Guardar</Button>
         <div style={{ width: 1, height: 24, background: '#444', margin: '0 4px' }} />
+        <Button size="small" onClick={() => setCurlOpen(true)}>Importar cURL</Button>
         <Button size="small" onClick={() => {
-          const curl = prompt('Pegá el comando cURL');
-          if (curl) {
-            const parsed = parseCurl(curl);
-            setField(parsed);
-            if (parsed.body?.type) setBodyType(parsed.body.type);
-            if (parsed.auth?.type) setAuthType(parsed.auth.type);
-            message.success('cURL importado');
-          }
-        }}>Importar cURL</Button>
-        <Button size="small" onClick={() => {
-          navigator.clipboard.writeText(requestToCurl(r));
+          const es = useEnvironments.getState();
+          const cl = r.collectionId ? useCollections.getState().collections.find(c => c.id === r.collectionId) : undefined;
+          const resolved = resolveRequest(r, { globals: es.globals, environment: es.active()?.variables || [], collection: cl?.variables || [] });
+          navigator.clipboard.writeText(requestToCurl(resolved));
           message.success('cURL copiado');
         }}>Copiar cURL</Button>
         <Button size="small" onClick={() => setCodeOpen(true)}>Código</Button>
@@ -421,6 +417,18 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           { value: 'java', label: 'Java' },
         ]} />
         <Editor height="320px" language="plaintext" theme="vs-dark" value={genCode(codeLang, r)} options={{ readOnly: true, minimap: { enabled: false } }} />
+      </Modal>
+      <Modal title="Importar cURL" open={curlOpen} onCancel={() => setCurlOpen(false)} okText="Importar" cancelText="Cancelar" onOk={() => {
+        if (!curlText.trim()) return;
+        const parsed = parseCurl(curlText);
+        setField(parsed);
+        if (parsed.body?.type) setBodyType(parsed.body.type);
+        if (parsed.auth?.type) setAuthType(parsed.auth.type);
+        setCurlOpen(false);
+        setCurlText('');
+        message.success('cURL importado');
+      }}>
+        <Input.TextArea rows={8} autoFocus value={curlText} onChange={e => setCurlText(e.target.value)} placeholder={"curl 'https://api.ejemplo.com/endpoint' -H 'Content-Type: application/json' -d '{...}'"} style={{ fontFamily: 'monospace', fontSize: 12 }} />
       </Modal>
       <Modal title="Guardar petición" open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)} okText="Guardar" cancelText="Cancelar">
         <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Nombre" style={{ marginBottom: 8 }} />

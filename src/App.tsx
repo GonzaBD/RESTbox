@@ -21,7 +21,6 @@ import {
   User,
   LogOut,
   Download,
-  CheckCircle,
   RefreshCw,
 } from "lucide-react";
 import {
@@ -407,9 +406,9 @@ export default function App() {
             </span>
           </Tooltip>
           {updateDownloaded && (
-            <Button size="small" type="primary" icon={<CheckCircle size={14} />} onClick={() => (window as any).api.updater.quitAndInstall()}>
-              Instalar y reiniciar
-            </Button>
+            <Tooltip title="Instalar actualización y reiniciar">
+              <Button size="small" type="primary" icon={<Download size={14} />} onClick={() => (window as any).api.updater.quitAndInstall()} />
+            </Tooltip>
           )}
           {updateAvailable && !updateDownloaded && (
             <Popover
@@ -428,9 +427,7 @@ export default function App() {
                 </div>
               }
             >
-              <Button size="small" icon={<Download size={14} />} style={{ color: '#faad14' }}>
-                {updateProgress ? `${Math.round(updateProgress.percent || 0)}%` : 'Actualizando'}
-              </Button>
+              <Button size="small" icon={<Download size={14} />} style={{ color: '#faad14' }} />
             </Popover>
           )}
           <Dropdown

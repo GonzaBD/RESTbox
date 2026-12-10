@@ -3,6 +3,7 @@ import { uid } from '../utils/id';
 import type { Environment, KV } from '../types/models';
 import { storage } from '../services/storage';
 import { remoteApi } from '../services/remoteApi';
+import { message } from 'antd';
 
 interface State {
   environments: Environment[];
@@ -59,7 +60,7 @@ export const useEnvironments = create<State>((set, get) => ({
       try {
         const remote = await remoteApi.createEnvironment({ workspaceId: auth.currentWorkspaceId, name, variables: [] });
         id = remote.id;
-      } catch (e) { console.error('remote add env failed', e); }
+      } catch (e: any) { console.error('remote add env failed', e); message.error('No se pudo guardar el entorno en el servidor: ' + (e?.message || 'error')); }
     }
     const e: Environment = { id, name, variables: [], active: false };
     set(s => ({ environments: [...s.environments, e] }));
@@ -102,6 +103,7 @@ export const useEnvironments = create<State>((set, get) => ({
       try { await remoteApi.updateEnvironment(id, { variables: vars }); } catch (e: any) {
         if (e?.status === 409) throw e;
         console.error('remote updateVars failed', e);
+        message.error('No se pudieron guardar las variables en el servidor: ' + (e?.message || 'error'));
       }
     }
     set(s => ({ environments: s.environments.map(e => e.id === id ? { ...e, variables: vars } : e) }));

@@ -9,6 +9,7 @@ interface State {
   folders: Folder[];
   requests: ApiRequest[]; // saved requests
   loaded: boolean;
+  importing: { label: string; done: number; total: number } | null;
   activeCollectionId: string | null;
   setActiveCollection: (id: string | null) => void;
   load: () => Promise<void>;
@@ -34,6 +35,7 @@ export const useCollections = create<State>((set, get) => ({
   folders: [],
   requests: [],
   loaded: false,
+  importing: null,
   activeCollectionId: null,
   setActiveCollection: (id) => set({ activeCollectionId: id }),
   load: async () => {
@@ -287,36 +289,46 @@ export const useCollections = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote && auth.currentWorkspaceId) {
-      const remoteColl = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name: coll.name, description: coll.description });
-      if (coll.variables?.length) await remoteApi.updateCollection(remoteColl.id, { variables: coll.variables });
-      const folderMap: Record<string, string> = {};
-      const createFolder = async (f: Folder): Promise<string> => {
-        if (folderMap[f.id]) return folderMap[f.id];
-        const parent = f.parentId ? folders.find(x => x.id === f.parentId) : undefined;
-        const parentRemoteId = parent ? await createFolder(parent) : undefined;
-        const rf = await remoteApi.createFolder(remoteColl.id, { name: f.name, parentId: parentRemoteId });
-        folderMap[f.id] = rf.id;
-        return rf.id;
-      };
-      for (const f of folders) await createFolder(f);
-      for (let i = 0; i < requests.length; i += 8) {
-        await Promise.all(requests.slice(i, i + 8).map(r => remoteApi.createRequest(remoteColl.id, {
-          name: r.name,
-          method: r.method,
-          url: r.url,
-          params: r.params,
-          pathParams: r.pathParams || [],
-          headers: r.headers,
-          auth: r.auth,
-          body: r.body,
-          config: r.config,
-          folderId: r.folderId ? folderMap[r.folderId] : undefined,
-          preScript: r.preScript,
-          postScript: r.postScript,
-          tests: r.tests,
-        })));
+      set({ importing: { label: coll.name, done: 0, total: folders.length + requests.length } });
+      const bump = () => set(s => ({ importing: s.importing ? { ...s.importing, done: s.importing.done + 1 } : null }));
+      try {
+        const remoteColl = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name: coll.name, description: coll.description });
+        if (coll.variables?.length) await remoteApi.updateCollection(remoteColl.id, { variables: coll.variables });
+        const folderMap: Record<string, string> = {};
+        const createFolder = async (f: Folder): Promise<string> => {
+          if (folderMap[f.id]) return folderMap[f.id];
+          const parent = f.parentId ? folders.find(x => x.id === f.parentId) : undefined;
+          const parentRemoteId = parent ? await createFolder(parent) : undefined;
+          const rf = await remoteApi.createFolder(remoteColl.id, { name: f.name, parentId: parentRemoteId });
+          folderMap[f.id] = rf.id;
+          bump();
+          return rf.id;
+        };
+        for (const f of folders) await createFolder(f);
+        for (let i = 0; i < requests.length; i += 8) {
+          await Promise.all(requests.slice(i, i + 8).map(async r => {
+            await remoteApi.createRequest(remoteColl.id, {
+              name: r.name,
+              method: r.method,
+              url: r.url,
+              params: r.params,
+              pathParams: r.pathParams || [],
+              headers: r.headers,
+              auth: r.auth,
+              body: r.body,
+              config: r.config,
+              folderId: r.folderId ? folderMap[r.folderId] : undefined,
+              preScript: r.preScript,
+              postScript: r.postScript,
+              tests: r.tests,
+            });
+            bump();
+          }));
+        }
+        await get().loadRemote(auth.currentWorkspaceId);
+      } finally {
+        set({ importing: null });
       }
-      await get().loadRemote(auth.currentWorkspaceId);
       return;
     }
     set(s => ({

@@ -226,39 +226,99 @@ export function exportPostmanEnvironment(env: any, isGlobals = false): any {
   };
 }
 
+function shellSplit(input: string): string[] {
+  const s = input.replace(/\\\r?\n/g, ' ');
+  const out: string[] = [];
+  let cur = '';
+  let has = false;
+  let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "'") {
+      const j = s.indexOf("'", i + 1);
+      const end = j === -1 ? s.length : j;
+      cur += s.slice(i + 1, end);
+      i = end + 1;
+      has = true;
+    } else if (c === '"') {
+      i++;
+      while (i < s.length && s[i] !== '"') {
+        if (s[i] === '\\' && i + 1 < s.length) i++;
+        cur += s[i];
+        i++;
+      }
+      i++;
+      has = true;
+    } else if (/\s/.test(c)) {
+      if (has) { out.push(cur); cur = ''; has = false; }
+      i++;
+    } else if (c === '\\' && i + 1 < s.length) {
+      cur += s[i + 1];
+      i += 2;
+      has = true;
+    } else {
+      cur += c;
+      i++;
+      has = true;
+    }
+  }
+  if (has) out.push(cur);
+  return out;
+}
+
 export function parseCurl(curl: string): Partial<ApiRequest> {
-  const r: any = { method: 'GET', url: '', params: [], headers: [], auth: { type: 'none' }, body: { type: 'none' }, config: { timeout: 30000, followRedirects: true } };
-  // method
-  const m = curl.match(/-X\s+(\w+)/); if (m) r.method = m[1].toUpperCase();
-  // url: last quoted string or after curl
-  // headers
-  const headerRegex = /-H\s+'([^']+)'|-H\s+"([^"]+)"/g;
-  let hm;
-  while ((hm = headerRegex.exec(curl)) !== null) {
-    const h = hm[1] || hm[2];
-    const idx = h.indexOf(':');
-    if (idx > 0) r.headers.push({ id: uid(), key: h.slice(0, idx).trim(), value: h.slice(idx + 1).trim(), enabled: true });
+  const t = shellSplit(curl.trim());
+  if (t[0] === 'curl') t.shift();
+  const r: any = { method: '', url: '', params: [], headers: [], auth: { type: 'none' }, body: { type: 'none' }, config: { timeout: 30000, followRedirects: false } };
+  const datas: string[] = [];
+  const forms: string[] = [];
+  const multi: string[] = [];
+  for (let i = 0; i < t.length; i++) {
+    const a = t[i];
+    const next = () => t[++i] ?? '';
+    if (a === '-X' || a === '--request') r.method = next().toUpperCase();
+    else if (a === '-H' || a === '--header') {
+      const h = next();
+      const idx = h.indexOf(':');
+      if (idx > 0) {
+        const key = h.slice(0, idx).trim();
+        const value = h.slice(idx + 1).trim();
+        if (key.toLowerCase() === 'authorization' && /^bearer /i.test(value)) r.auth = { type: 'bearer', token: value.slice(7).trim() };
+        else r.headers.push({ id: uid(), key, value, enabled: true });
+      }
+    }
+    else if (['-d', '--data', '--data-raw', '--data-binary', '--data-ascii'].includes(a)) datas.push(next());
+    else if (a === '--data-urlencode') forms.push(next());
+    else if (a === '-F' || a === '--form') multi.push(next());
+    else if (a === '-u' || a === '--user') {
+      const [u, ...rest] = next().split(':');
+      r.auth = { type: 'basic', username: u, password: rest.join(':') };
+    }
+    else if (a === '-L' || a === '--location') r.config.followRedirects = true;
+    else if (a === '--url') r.url = next();
+    else if (!r.url && a.includes('://')) r.url = a;
   }
-  // data
-  const dataMatch = curl.match(/-d\s+'([^']*)'|-d\s+"([^"]*)"/);
-  if (dataMatch) {
-    const d = dataMatch[1] || dataMatch[2];
-    r.body = { type: 'raw', raw: d };
-    if (!m) r.method = 'POST';
+  const ct = (r.headers.find((h: any) => h.key.toLowerCase() === 'content-type')?.value || '').toLowerCase();
+  if (multi.length) {
+    r.body = { type: 'multipart', multipart: multi.map(x => {
+      const eq = x.indexOf('=');
+      const v = x.slice(eq + 1);
+      const isFile = v.startsWith('@');
+      return { id: uid(), key: x.slice(0, eq), value: isFile ? v.slice(1) : v, enabled: true, type: isFile ? 'file' : 'text' };
+    }) };
+  } else if (forms.length || ct.includes('x-www-form-urlencoded')) {
+    const pairs = [...forms, ...datas.flatMap(d => d.split('&'))].filter(Boolean);
+    r.body = { type: 'form', form: pairs.map(p => {
+      const eq = p.indexOf('=');
+      const dec = (x: string) => { try { return decodeURIComponent(x.replace(/\+/g, ' ')); } catch { return x; } };
+      return { id: uid(), key: dec(eq >= 0 ? p.slice(0, eq) : p), value: eq >= 0 ? dec(p.slice(eq + 1)) : '', enabled: true };
+    }) };
+  } else if (datas.length) {
+    const raw = datas.join('&');
+    const isJson = ct.includes('json') || /^\s*[\[{]/.test(raw);
+    r.body = { type: isJson ? 'json' : 'raw', raw };
   }
-  // url detection: find token not starting with -
-  const tokens = curl.match(/'[^']*'|"[^"]*"/g) || [];
-  // pick url token: contains :// or starts with http
-  for (const t of tokens) {
-    const v = t.slice(1, -1);
-    if (v.includes('://')) { r.url = v; break; }
-  }
-  // basic auth
-  const u = curl.match(/-u\s+'([^']+)'/);
-  if (u) {
-    const [user, pass] = u[1].split(':');
-    r.auth = { type: 'basic', username: user, password: pass };
-  }
+  if (!r.method) r.method = (datas.length || forms.length || multi.length) ? 'POST' : 'GET';
   return r;
 }
 // ---------- Hoppscotch (formato nativo de colecciones personales) ----------
@@ -322,7 +382,7 @@ export function importHoppscotchCollection(json: any): { collection: Collection;
         collectionId: coll.id,
         folderId: parentId,
         preScript: r.preRequestScript || undefined,
-        tests: r.testScript || undefined,
+        postScript: r.testScript || undefined,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       });

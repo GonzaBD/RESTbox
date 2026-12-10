@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown } from 'antd';
+import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown, Progress } from 'antd';
 import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal } from 'lucide-react';
 import { useCollections } from '../stores/collections';
 import { importPostmanCollection, importHoppscotchCollection, isHoppscotchCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
@@ -33,6 +33,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const wsState = wsOpen !== undefined ? wsOpen : internalWs;
   const setWsState = setWsOpen || setInternalWs;
   const collections = useCollections(s => s.collections);
+  const importing = useCollections(s => s.importing);
   const folders = useCollections(s => s.folders);
   const requests = useCollections(s => s.requests);
   const addCollection = useCollections(s => s.addCollection);
@@ -55,7 +56,15 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const [newCollName, setNewCollName] = useState('');
   const [collModal, setCollModal] = useState(false);
   const [editingEnv, setEditingEnv] = useState<string | null>(null);
+  const [envSearch, setEnvSearch] = useState('');
   const updateEnvVars = useEnvironments(s => s.updateVars);
+  const renameEnv = useEnvironments(s => s.rename);
+  const duplicateEnv = useEnvironments(s => s.duplicate);
+  const exportEnv = async (e: any) => {
+    const json = exportPostmanEnvironment(e);
+    const fp = await window.api.dialog.saveFile({ defaultPath: e.name + '.postman_environment.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+    if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
+  };
   const setGlobals = useEnvironments(s => s.setGlobals);
   const globals = useEnvironments(s => s.globals);
   const [globalsOpen, setGlobalsOpen] = useState(false);
@@ -225,20 +234,17 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                     {environments.map(e => {
                       const isActive = e.id === activeEnvId;
                       const menuItems = [
-                        { key: 'activate', icon: <CheckCircle size={14} />, label: isActive ? 'Active' : 'Activate', onClick: () => setActiveEnv(e.id) },
-                        { key: 'edit', icon: <Pencil size={14} />, label: 'Edit', onClick: () => setEditingEnv(e.id) },
-                        { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const c = await useEnvironments.getState().duplicate(e.id); if (c) message.success('Duplicado'); } },
-                        { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
-                          const json = exportPostmanEnvironment(e);
-                          const fp = await window.api.dialog.saveFile({ defaultPath: e.name + '.postman_environment.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-                          if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
-                        } },
+                        { key: 'activate', icon: <CheckCircle size={14} />, label: isActive ? 'Activo' : 'Activar', onClick: () => setActiveEnv(e.id) },
+                        { key: 'edit', icon: <Pencil size={14} />, label: 'Ver variables', onClick: () => setEditingEnv(e.id) },
+                        { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => { const n = prompt('Nuevo nombre', e.name); if (n) renameEnv(e.id, n); } },
+                        { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const c = await duplicateEnv(e.id); if (c) message.success('Duplicado'); } },
+                        { key: 'export', icon: <Download size={14} />, label: 'Exportar', onClick: () => exportEnv(e) },
                         { type: 'divider' as const },
-                        { key: 'delete', icon: <Trash2 size={14} />, label: 'Delete', danger: true, onClick: () => setDeleteEnvId(e.id) },
+                        { key: 'delete', icon: <Trash2 size={14} />, label: 'Eliminar', danger: true, onClick: () => setDeleteEnvId(e.id) },
                       ];
                       return (
                         <Dropdown key={e.id} menu={{ items: menuItems }} trigger={['contextMenu']}>
-                          <div style={{
+                          <div onDoubleClick={() => setEditingEnv(e.id)} style={{
                             display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 6,
                             background: isActive ? 'rgba(255,108,55,0.12)' : 'transparent',
                             border: `1px solid ${isActive ? 'rgba(255,108,55,0.4)' : 'transparent'}`,
@@ -290,13 +296,51 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       <Modal title="Nueva colección" open={collModal} onOk={async () => { if (newCollName.trim()) { await addCollection(newCollName.trim()); setNewCollName(''); setCollModal(false); } }} onCancel={() => setCollModal(false)}>
         <Input value={newCollName} onChange={e => setNewCollName(e.target.value)} placeholder="Nombre de la colección" />
       </Modal>
-      <Modal title="Environment Variables" open={!!editingEnv} onCancel={() => setEditingEnv(null)} onOk={() => setEditingEnv(null)} width={700}>
-        {editingEnv && (
-          <KVEditor
-            rows={environments.find(e => e.id === editingEnv)?.variables || []}
-            onChange={(rows) => updateEnvVars(editingEnv, rows)}
-          />
-        )}
+      <Modal
+        title={`Variables de ${environments.find(e => e.id === editingEnv)?.name || ''}`}
+        open={!!editingEnv}
+        onCancel={() => { setEditingEnv(null); setEnvSearch(''); }}
+        width={700}
+        footer={(() => {
+          const env = environments.find(e => e.id === editingEnv);
+          if (!env) return null;
+          return (
+            <Space wrap>
+              <Button onClick={() => setActiveEnv(env.id)} disabled={env.id === activeEnvId}>{env.id === activeEnvId ? 'Activo' : 'Activar'}</Button>
+              <Button onClick={() => { const n = prompt('Nuevo nombre', env.name); if (n) renameEnv(env.id, n); }}>Renombrar</Button>
+              <Button onClick={async () => { const c = await duplicateEnv(env.id); if (c) message.success('Duplicado'); }}>Duplicar</Button>
+              <Button onClick={() => exportEnv(env)}>Exportar</Button>
+              <Button danger onClick={() => { setEditingEnv(null); setDeleteEnvId(env.id); }}>Eliminar</Button>
+              <Button type="primary" onClick={() => { setEditingEnv(null); setEnvSearch(''); }}>Cerrar</Button>
+            </Space>
+          );
+        })()}
+      >
+        {editingEnv && (() => {
+          const all = environments.find(e => e.id === editingEnv)?.variables || [];
+          const q = envSearch.trim().toLowerCase();
+          const visible = q
+            ? all.filter(v => [v.key, v.value, v.description].some(x => String(x ?? '').toLowerCase().includes(q)))
+            : all;
+          return (
+            <>
+              <Input.Search allowClear placeholder="Buscar variable por nombre, valor o descripción" value={envSearch} onChange={e => setEnvSearch(e.target.value)} style={{ marginBottom: 8 }} />
+              <KVEditor
+                rows={visible}
+                onChange={(nv) => {
+                  const visibleIds = new Set(visible.map(r => r.id));
+                  const nvIds = new Set(nv.map(r => r.id));
+                  const allIds = new Set(all.map(r => r.id));
+                  const merged = all
+                    .filter(r => !visibleIds.has(r.id) || nvIds.has(r.id))
+                    .map(r => nv.find(n => n.id === r.id) || r);
+                  const added = nv.filter(n => !allIds.has(n.id));
+                  updateEnvVars(editingEnv, [...merged, ...added]);
+                }}
+              />
+            </>
+          );
+        })()}
       </Modal>
       <Modal title="Variables globales" open={globalsOpen} onCancel={() => setGlobalsOpen(false)} onOk={() => setGlobalsOpen(false)} width={700}>
         <KVEditor rows={globals} onChange={setGlobals} />
@@ -347,6 +391,12 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         })()}
       </Modal>
       </div>
+      {importing && (
+        <div style={{ padding: '6px 8px', borderTop: '1px solid #303030', fontSize: 11, color: '#888', flexShrink: 0 }}>
+          Sincronizando {importing.label}… {importing.done}/{importing.total}
+          <Progress percent={Math.round((importing.done / Math.max(importing.total, 1)) * 100)} size="small" showInfo={false} strokeColor="#3b82f6" />
+        </div>
+      )}
       <CollectionRunner open={runnerState} onClose={() => setRunnerState(false)} />
       <WebSocketClient open={wsState} onClose={() => setWsState(false)} />
     </div>

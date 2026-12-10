@@ -90,11 +90,21 @@ export function createPm(ctx: ScriptContext) {
 export function runScript(script: string, ctx: ScriptContext, _timeoutMs = 5000): { tests: any[]; logs: string[]; error?: string } {
   if (!script || !script.trim()) return { tests: ctx.tests, logs: ctx.logs };
   const { pm, consoleProxy } = createPm(ctx);
+  // Compatibilidad con scripts estilo Postman clásico (postman.setGlobalVariable, responseBody), usados por colecciones de Hoppscotch
+  const postman = {
+    setGlobalVariable: (k: string, v: any) => pm.globals.set(k, v),
+    getGlobalVariable: (k: string) => pm.globals.get(k),
+    clearGlobalVariable: (k: string) => pm.globals.unset(k),
+    setEnvironmentVariable: (k: string, v: any) => pm.environment.set(k, v),
+    getEnvironmentVariable: (k: string) => pm.environment.get(k),
+    clearEnvironmentVariable: (k: string) => pm.environment.unset(k),
+  };
+  const responseBody = ctx.response?.bodyText ?? '';
   try {
     // run with timeout via synchronous? Use Function
-    const fn = new Function('pm', 'console', script);
+    const fn = new Function('pm', 'console', 'postman', 'responseBody', script);
     // timeout not truly enforced; wrap in promise? synchronous. Use a simple guard.
-    fn(pm, consoleProxy);
+    fn(pm, consoleProxy, postman, responseBody);
   } catch (e: any) {
     ctx.logs.push('Script error: ' + (e?.message || String(e)));
     return { tests: ctx.tests, logs: ctx.logs, error: e?.message || String(e) };

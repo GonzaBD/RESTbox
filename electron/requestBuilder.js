@@ -64,16 +64,40 @@ function autoHeaders(req, userHeaderKeys) {
   return { auto, transport };
 }
 
+function stripJsonComments(src) {
+  let out = '';
+  let i = 0;
+  let inStr = false;
+  while (i < src.length) {
+    const c = src[i];
+    if (inStr) {
+      out += c;
+      if (c === '\\') { out += src[i + 1] ?? ''; i += 2; continue; }
+      if (c === '"') inStr = false;
+      i++;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; i++; continue; }
+    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === '/' && src[i + 1] === '*') { const end = src.indexOf('*/', i + 2); i = end === -1 ? src.length : end + 2; continue; }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
 function buildBody(req, h) {
   const bt = req.bodyType || (req.body && req.body.type) || 'none';
   const body = req.body || {};
   if (bt === 'none' || !bt) return { data: undefined };
   if (bt === 'json' || bt === 'raw' || bt === 'xml' || bt === 'text' || bt === 'html' || bt === 'js') {
-    const raw = body.raw ?? body;
+    let raw = body.raw ?? body;
     if (!h['Content-Type'] && !h['content-type']) {
       const ct = deriveContentType(bt);
       if (ct) h['Content-Type'] = ct;
     }
+    const ctHeader = (h['Content-Type'] || h['content-type'] || '').toLowerCase();
+    if (typeof raw === 'string' && (bt === 'json' || ctHeader.includes('json'))) raw = stripJsonComments(raw);
     return { data: raw };
   }
   if (bt === 'form') {
