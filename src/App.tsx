@@ -3,7 +3,6 @@ import {
   Layout,
   theme,
   ConfigProvider,
-  Input,
   Select,
   Button,
   Tooltip,
@@ -14,7 +13,6 @@ import {
   Progress,
 } from "antd";
 import {
-  Search,
   Settings as SettingsIcon,
   Users,
   Building2,
@@ -41,6 +39,7 @@ import Login from "./components/Login";
 import UserManagement from "./components/UserManagement";
 import OrgManagement from "./components/OrgManagement";
 import CommandPalette from "./components/CommandPalette";
+import GlobalSearch from "./components/GlobalSearch";
 import Settings from "./components/Settings";
 
 export default function App() {
@@ -290,12 +289,7 @@ export default function App() {
           >
             RESTbox
           </Typography.Text>
-          <Input
-            size="small"
-            prefix={<Search size={14} />}
-            placeholder="Buscar..."
-            style={{ width: 220 }}
-          />
+          <GlobalSearch />
           <div style={{ flex: 1 }} />
           <Select
             size="small"

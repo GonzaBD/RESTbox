@@ -3,6 +3,7 @@ import { uid } from '../utils/id';
 import type { User } from '../types/models';
 import { globalStorage as storage } from '../services/storage';
 import { remoteApi, setTokens, clearTokens } from '../services/remoteApi';
+import { rememberAccount, openRefreshToken, forgetAccount, listAccounts } from '../services/accounts';
 
 const USERS_KEY = 'auth:users';
 const SESSION_KEY = 'auth:session';
@@ -34,6 +35,7 @@ interface State {
   setWorkspace: (id: string | null) => void;
   isViewer: () => boolean;
   remoteLogout: () => void;
+  quickLogin: (userId: string) => Promise<'ok' | 'expired' | 'error'>;
 }
 
 export const useAuth = create<State>((set, get) => ({
@@ -138,16 +140,36 @@ export const useAuth = create<State>((set, get) => ({
       const out = await remoteApi.login(email, password);
       setTokens(out.accessToken, out.refreshToken);
       const me = await remoteApi.me();
+      await rememberAccount(me.user, out.refreshToken);
       set({ currentUser: { id: me.user.id, username: me.user.email, displayName: me.user.name, role: 'editor', passwordHash: '', salt: '', createdAt: Date.now() } as any, remote: true });
       await get().loadOrgs();
       return true;
     } catch (e) { return false; }
+  },
+  quickLogin: async (userId) => {
+    const acc = (await listAccounts()).find(a => a.userId === userId);
+    if (!acc) return 'expired';
+    const rt = await openRefreshToken(acc);
+    if (!rt) { await forgetAccount(userId); return 'expired'; }
+    try {
+      const out = await remoteApi.refresh(rt);
+      setTokens(out.accessToken, out.refreshToken);
+      const me = await remoteApi.me();
+      await rememberAccount(me.user, out.refreshToken);
+      set({ currentUser: { id: me.user.id, username: me.user.email, displayName: me.user.name, role: 'editor', passwordHash: '', salt: '', createdAt: Date.now() } as any, remote: true });
+      await get().loadOrgs();
+      return 'ok';
+    } catch (e: any) {
+      if (e?.status === 401) { await forgetAccount(userId); clearTokens(); return 'expired'; }
+      return 'error';
+    }
   },
   remoteRegister: async (email, password, name) => {
     try {
       const out = await remoteApi.register(email, password, name);
       setTokens(out.accessToken, out.refreshToken);
       const me = await remoteApi.me();
+      await rememberAccount(me.user, out.refreshToken);
       set({ currentUser: { id: me.user.id, username: me.user.email, displayName: me.user.name, role: 'editor', passwordHash: '', salt: '', createdAt: Date.now() } as any, remote: true });
       await get().loadOrgs();
       return true;

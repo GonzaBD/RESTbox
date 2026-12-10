@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown, Progress } from 'antd';
-import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal } from 'lucide-react';
+import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal, Search } from 'lucide-react';
 import { useCollections } from '../stores/collections';
 import { importPostmanCollection, importHoppscotchCollection, isHoppscotchCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
 import { useEnvironments } from '../stores/environments';
@@ -324,7 +324,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
             : all;
           return (
             <>
-              <Input.Search allowClear placeholder="Buscar variable por nombre, valor o descripción" value={envSearch} onChange={e => setEnvSearch(e.target.value)} style={{ marginBottom: 8 }} />
+              <Input allowClear prefix={<Search size={14} style={{ color: '#888' }} />} placeholder="Buscar variable por nombre, valor o descripción" value={envSearch} onChange={e => setEnvSearch(e.target.value)} style={{ marginBottom: 8 }} />
               <KVEditor
                 rows={visible}
                 onChange={(nv) => {

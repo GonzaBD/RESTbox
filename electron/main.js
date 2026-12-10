@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -83,6 +83,13 @@ ipcMain.handle("storage:delete", (_e, name) => {
 });
 
 // ---------- Crypto ----------
+ipcMain.handle("secret:seal", (_e, text) => {
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  return safeStorage.encryptString(text).toString("base64");
+});
+ipcMain.handle("secret:open", (_e, sealed) => {
+  try { return safeStorage.decryptString(Buffer.from(sealed, "base64")); } catch { return null; }
+});
 ipcMain.handle("crypto:hashPassword", async (_e, password) => {
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = crypto.scryptSync(password, salt, 64).toString("hex");

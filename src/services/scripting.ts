@@ -100,11 +100,34 @@ export function runScript(script: string, ctx: ScriptContext, _timeoutMs = 5000)
     clearEnvironmentVariable: (k: string) => pm.environment.unset(k),
   };
   const responseBody = ctx.response?.bodyText ?? '';
+  const res = ctx.response;
+  let parsedBody: any = responseBody;
+  try { parsedBody = JSON.parse(responseBody); } catch { /* texto plano */ }
+  // Compatibilidad con la API pw de Hoppscotch (pw.env, pw.response, pw.expect, pw.test)
+  const pw = {
+    env: {
+      get: (k: string) => pm.environment.get(k),
+      set: (k: string, v: any) => pm.environment.set(k, v),
+      unset: (k: string) => pm.environment.unset(k),
+      getGlobal: (k: string) => pm.globals.get(k),
+      setGlobal: (k: string, v: any) => pm.globals.set(k, v),
+      unsetGlobal: (k: string) => pm.globals.unset(k),
+    },
+    response: {
+      status: res?.status,
+      body: parsedBody,
+      text: () => responseBody,
+      json: () => parsedBody,
+      getHeader: (k: string) => (res?.headers || []).find((h: any) => h.key.toLowerCase() === k.toLowerCase())?.value,
+    },
+    test: pm.test,
+    expect: expect,
+  };
   try {
     // run with timeout via synchronous? Use Function
-    const fn = new Function('pm', 'console', 'postman', 'responseBody', script);
+    const fn = new Function('pm', 'console', 'postman', 'responseBody', 'pw', script);
     // timeout not truly enforced; wrap in promise? synchronous. Use a simple guard.
-    fn(pm, consoleProxy, postman, responseBody);
+    fn(pm, consoleProxy, postman, responseBody, pw);
   } catch (e: any) {
     ctx.logs.push('Script error: ' + (e?.message || String(e)));
     return { tests: ctx.tests, logs: ctx.logs, error: e?.message || String(e) };

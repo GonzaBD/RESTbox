@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('api', {
     checkForUpdates: () => ipcRenderer.invoke('updater:check'),
     quitAndInstall: () => ipcRenderer.invoke('updater:quitAndInstall'),
   },
+  secrets: {
+    seal: (text) => ipcRenderer.invoke('secret:seal', text),
+    open: (sealed) => ipcRenderer.invoke('secret:open', sealed),
+  },
   crypto: {
     hashPassword: (p) => ipcRenderer.invoke('crypto:hashPassword', p),
     verifyPassword: (p, h, s) => ipcRenderer.invoke('crypto:verifyPassword', p, h, s),

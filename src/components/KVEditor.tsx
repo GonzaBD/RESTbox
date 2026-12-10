@@ -1,6 +1,7 @@
 import { Table, Input, Checkbox, Button } from 'antd';
 import { Plus, Trash2 } from 'lucide-react';
 import { uid } from '../utils/id';
+import VarInput from './VarInput';
 
 interface Props {
   rows: { id: string; key: string; value: string; enabled: boolean; description?: string; type?: string }[];
@@ -19,7 +20,7 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
 
   const columns: any[] = [
     { title: '', dataIndex: 'enabled', width: 40, render: (_: any, r: any) => <Checkbox checked={r.enabled} onChange={e => update(r.id, { enabled: e.target.checked })} /> },
-    { title: 'Key', dataIndex: 'key', render: (_: any, r: any) => <Input size="small" value={r.key} placeholder={keyPlaceholder} onChange={e => update(r.id, { key: e.target.value })} /> },
+    { title: 'Key', dataIndex: 'key', render: (_: any, r: any) => <VarInput size="small" value={r.key} placeholder={keyPlaceholder} onChange={e => update(r.id, { key: e.target.value })} /> },
   ];
   if (showType) {
     columns.push({ title: 'Type', dataIndex: 'type', width: 90, render: (_: any, r: any) => (
@@ -33,7 +34,7 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
         const p = await window.api.dialog.openFile({ properties: ['openFile'] });
         if (p && p[0]) update(r.id, { value: p[0], filePath: p[0] });
       }}>...</Button>} />
-    : <Input size="small" value={r.value} placeholder={valuePlaceholder} onChange={e => update(r.id, { value: e.target.value })} />
+    : <VarInput size="small" value={r.value} placeholder={valuePlaceholder} onChange={e => update(r.id, { value: e.target.value })} />
   });
   if (showDescription) {
     columns.push({ title: 'Description', dataIndex: 'description', render: (_: any, r: any) => <Input size="small" value={r.description} onChange={e => update(r.id, { description: e.target.value })} /> });

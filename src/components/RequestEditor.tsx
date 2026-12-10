@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Input, Select, Button, Tabs, Space, message, Modal } from 'antd';
+import VarInput from './VarInput';
 import { Send, Save } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import { useTabs } from '../stores/tabs';
@@ -94,7 +95,8 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       const ctx: any = { globals, environment, collection, request: workingReq, tests: [], logs: [] };
 
       if (r.preScript && r.preScript.trim()) {
-        runScript(r.preScript, ctx);
+        const pre = runScript(r.preScript, ctx);
+        if (pre.error) message.warning('Error en el pre-script: ' + pre.error);
       }
 
       const scope = { globals, environment, collection, local: [], temp: [] };
@@ -102,13 +104,14 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       // detect unresolved variables
       const unresolved = (resolved.url || '').match(/\{\{\s*[^}]+\s*\}\}/g);
       if (unresolved) {
-        message.warning('Unresolved variables: ' + unresolved.join(', ') + '. Activate an environment containing them.');
+        message.warning('Variables sin resolver: ' + unresolved.join(', ') + '. Activá un entorno que las contenga.');
       }
       console.log('Resolved URL:', resolved.url, 'activeEnv:', envStore.active()?.name);
       const res = await window.api.http.send(resolved);
       ctx.response = res;
       if (r.postScript && r.postScript.trim()) {
-        runScript(r.postScript, ctx);
+        const post = runScript(r.postScript, ctx);
+        if (post.error) message.warning('Error en el post-script: ' + post.error);
       }
       res.tests = ctx.tests;
       res.logs = ctx.logs;
@@ -233,7 +236,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         );
       case 'bearer':
       case 'jwt':
-        return <Input placeholder="Token" value={a.token || ''} onChange={e => setAuth({ token: e.target.value })} />;
+        return <VarInput placeholder="Token" value={a.token || ''} collectionId={r.collectionId} onChange={e => setAuth({ token: e.target.value })} />;
       case 'apikey':
         return (
           <Space direction="vertical" style={{ width: '100%' }}>
@@ -254,10 +257,11 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       {/* Top bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, width: '100%' }}>
         <Select value={r.method} onChange={v => setField({ method: v })} options={METHODS.map(m => ({ value: m, label: <span style={{ color: methodColor(m), fontWeight: 600 }}>{m}</span> }))} style={{ width: 90 }} />
-        <Input
+        <VarInput
           value={r.url}
           onChange={e => setField({ url: e.target.value })}
           placeholder="https://api.example.com/endpoint"
+          collectionId={r.collectionId}
           style={{ flex: 1, minWidth: 200 }}
           onPressEnter={handleSend}
         />
