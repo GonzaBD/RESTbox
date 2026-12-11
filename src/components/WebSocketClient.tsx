@@ -37,7 +37,7 @@ export default function WebSocketClient({ open, onClose }: { open: boolean; onCl
         {messages.map((m, i) => (
           <div key={i} style={{ fontSize: 12, marginBottom: 2 }}>
             <Tag color={m.dir === 'in' ? 'green' : m.dir === 'out' ? 'blue' : 'default'}>{m.dir}</Tag>
-            <span style={{ color: '#888', marginRight: 8 }}>{m.time}</span>
+            <span style={{ color: 'var(--rb-text-muted)', marginRight: 8 }}>{m.time}</span>
             {m.text}
           </div>
         ))}

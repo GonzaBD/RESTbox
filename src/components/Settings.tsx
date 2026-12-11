@@ -56,7 +56,7 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
         <span>Verificar certificados SSL</span>
         <Switch checked={verifySSL} onChange={setVerifySSL} />
       </div>
-      <div style={{ fontSize: 12, color: '#888', marginBottom: 8 }}>
+      <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', marginBottom: 8 }}>
         Activo por defecto. Desactivalo solo para peticiones a localhost o entornos de desarrollo con certificados autofirmados.
       </div>
       <Divider titlePlacement="start" plain>Actualizaciones</Divider>
@@ -72,7 +72,7 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
           }
         }}>Buscar actualización</Button>
       </Space>
-      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.29</div>
+      <div style={{ marginTop: 12, fontSize: 11, color: 'var(--rb-text-muted)', textAlign: 'center' }}>Restbox v0.0.30</div>
     </>
   );
 

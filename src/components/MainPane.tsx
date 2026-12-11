@@ -10,11 +10,11 @@ import ResponseViewer from './ResponseViewer';
 
 const methodColor = (m: string) => {
   const u = (m || '').toUpperCase();
-  if (u === 'GET') return '#52c41a';
-  if (u === 'POST') return '#faad14';
-  if (u === 'PUT') return '#1890ff';
-  if (u === 'PATCH') return '#722ed1';
-  if (u === 'DELETE') return '#ff4d4f';
+  if (u === 'GET') return '#059669';
+  if (u === 'POST') return '#D97706';
+  if (u === 'PUT') return '#2563EB';
+  if (u === 'PATCH') return '#7C5CD6';
+  if (u === 'DELETE') return '#DC2626';
   return '#8c8c8c';
 };
 
@@ -110,12 +110,12 @@ export default function MainPane() {
               if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
               if (e.key === 'Escape') { renameCancelRef.current = true; (e.target as HTMLInputElement).blur(); }
             }}
-            style={{ width: 150, fontSize: 12, padding: '2px 6px', borderRadius: 4, border: '1px solid #1677ff', outline: 'none', background: 'transparent', color: 'inherit' }}
+            style={{ width: 150, fontSize: 12, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--rb-primary)', outline: 'none', background: 'transparent', color: 'inherit' }}
           />
         ) : (
           <span className="restbox-tab-name">{t.request.name}</span>
         )}
-        {t.dirty && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#faad14', display: 'inline-block', flexShrink: 0 }} />}
+        {t.dirty && <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--rb-warning)', display: 'inline-block', flexShrink: 0 }} />}
         <span
           style={{ display: 'inline-flex', alignItems: 'center', marginLeft: 2, opacity: 0.55, cursor: 'pointer' }}
           onMouseEnter={e => { e.currentTarget.style.opacity = '1'; }}
@@ -159,7 +159,7 @@ export default function MainPane() {
             </Panel>
           </PanelGroup>
         ) : (
-          <div style={{ height: '100%', color: '#888', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
+          <div style={{ height: '100%', color: 'var(--rb-text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
             <Box size={120} strokeWidth={1} style={{ opacity: 0.2 }} />
             <span>No hay ninguna pestaña abierta. Hacé clic en + para crear una.</span>
           </div>

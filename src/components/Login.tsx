@@ -9,12 +9,13 @@ import {
   Space,
   Divider,
   ConfigProvider,
-  theme as antdTheme,
 } from "antd";
 import { Lock, Mail, User, Rocket, Box, X } from "lucide-react";
 import { useAuth } from "../stores/auth";
 import { useSettings } from "../stores/settings";
 import { listAccounts, forgetAccount, type KnownAccount } from "../services/accounts";
+import { antdThemeFor, lagoon } from "../theme/tokens";
+import esES from "antd/locale/es_ES";
 
 export default function Login() {
   const login = useAuth((s) => s.login);
@@ -60,9 +61,8 @@ export default function Login() {
   };
 
   const dark = theme === "dark";
-  const bg = dark
-    ? "radial-gradient(1200px 600px at 20% 10%, #1f3a5f 0%, #0f172a 45%, #020617 100%)"
-    : "radial-gradient(1200px 600px at 20% 10%, #dbeafe 0%, #f1f5f9 45%, #e2e8f0 100%)";
+  const pal = lagoon(dark ? 'dark' : 'light');
+  const bg = `radial-gradient(1200px 600px at 20% 10%, ${pal.primarySubtle} 0%, ${pal.background} 52%, ${pal.background} 100%)`;
 
   const onFinish = async (vals: any) => {
     setLoading(true);
@@ -99,12 +99,7 @@ export default function Login() {
   };
 
   return (
-    <ConfigProvider
-      theme={{
-        algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-        token: { colorPrimary: "#3b82f6", borderRadius: 8 },
-      }}
-    >
+    <ConfigProvider locale={esES} theme={antdThemeFor(dark ? 'dark' : 'light')}>
       <div
         style={{
           height: "100vh",
@@ -120,9 +115,9 @@ export default function Login() {
             width: 400,
             borderRadius: 16,
             boxShadow: "0 20px 60px rgba(0,0,0,0.35)",
-            background: dark ? "rgba(15,23,42,0.85)" : "rgba(255,255,255,0.9)",
+            background: pal.surfaceElevated,
             backdropFilter: "blur(12px)",
-            border: "1px solid " + (dark ? "#1e293b" : "#e2e8f0"),
+            border: `1px solid ${pal.border}`,
           }}
           bodyStyle={{ padding: 32 }}
         >
@@ -139,19 +134,19 @@ export default function Login() {
                 width: 56,
                 height: 56,
                 borderRadius: 14,
-                background: "linear-gradient(135deg,#3b82f6,#8b5cf6)",
+                background: pal.primary,
                 margin: "0 auto 8px",
               }}
             >
-              <Box size={28} color="#fff" />
+              <Box size={28} color={pal.primaryText} />
             </div>
             <Typography.Title
               level={2}
-              style={{ margin: 0, color: dark ? "#f1f5f9" : "#0f172a" }}
+              style={{ margin: 0, color: pal.text }}
             >
               RESTbox
             </Typography.Title>
-            <Typography.Text style={{ color: dark ? "#94a3b8" : "#64748b" }}>
+            <Typography.Text style={{ color: pal.textSecondary }}>
               {mode === "login"
                 ? "Iniciá sesión en tu espacio de trabajo"
                 : "Creá tu cuenta"}
@@ -171,8 +166,8 @@ export default function Login() {
                     padding: 12,
                     borderRadius: 12,
                     cursor: busyId ? "wait" : "pointer",
-                    border: "1px solid " + (dark ? "#1e293b" : "#e2e8f0"),
-                    background: dark ? "rgba(30,41,59,0.6)" : "#ffffff",
+                    border: `1px solid ${pal.border}`,
+                    background: pal.surfaceHover,
                   }}
                 >
                   <div
@@ -181,8 +176,8 @@ export default function Login() {
                       height: 40,
                       flexShrink: 0,
                       borderRadius: "50%",
-                      background: "linear-gradient(135deg,#3b82f6,#8b5cf6)",
-                      color: "#fff",
+                      background: pal.primary,
+                      color: pal.primaryText,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
@@ -192,10 +187,10 @@ export default function Login() {
                     {(a.name || a.email)[0]?.toUpperCase()}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, color: dark ? "#f1f5f9" : "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <div style={{ fontWeight: 600, color: pal.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {a.name}
                     </div>
-                    <div style={{ fontSize: 12, color: dark ? "#94a3b8" : "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <div style={{ fontSize: 12, color: pal.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {a.email}
                     </div>
                   </div>
@@ -217,7 +212,7 @@ export default function Login() {
                   />
                 </div>
               ))}
-              <Button type="link" block onClick={() => setView("form")} style={{ color: "#3b82f6" }}>
+              <Button type="link" block onClick={() => setView("form")} style={{ color: pal.primaryActive }}>
                 Usar otra cuenta
               </Button>
             </Space>
@@ -233,7 +228,7 @@ export default function Login() {
               <Input
                 size="large"
                 autoComplete="off"
-                prefix={<span style={{display:"inline-flex",alignItems:"center",height:"100%"}}><Mail size={16} color="#94a3b8" /></span>}
+                prefix={<span style={{display:"inline-flex",alignItems:"center",height:"100%"}}><Mail size={16} color={pal.textMuted} /></span>}
                 placeholder="Email o usuario"
                 autoFocus
                 style={{ borderRadius: 8, height: 44 }}
@@ -245,7 +240,7 @@ export default function Login() {
                 <Input
                   size="large"
                   autoComplete="off"
-                    prefix={<span style={{display:"inline-flex",alignItems:"center"}}><User size={16} color="#94a3b8" /></span>}
+                    prefix={<span style={{display:"inline-flex",alignItems:"center"}}><User size={16} color={pal.textMuted} /></span>}
                   placeholder="Nombre visible (opcional)"
                   style={{ borderRadius: 8, height: 44 }}
                 styles={{ input: { lineHeight: "44px" } }}
@@ -259,7 +254,7 @@ export default function Login() {
               <Input.Password
                 size="large"
                 autoComplete="new-password"
-                prefix={<span style={{display:"inline-flex",alignItems:"center",height:"100%"}}><Lock size={16} color="#94a3b8" /></span>}
+                prefix={<span style={{display:"inline-flex",alignItems:"center",height:"100%"}}><Lock size={16} color={pal.textMuted} /></span>}
                 placeholder="Contraseña"
                 style={{ borderRadius: 8, height: 44 }}
                 styles={{ input: { lineHeight: "44px" } }}
@@ -282,21 +277,21 @@ export default function Login() {
 
           <Divider
             plain
-            style={{ color: dark ? "#475569" : "#cbd5e1", margin: "8px 0" }}
+            style={{ color: pal.textMuted, margin: "8px 0" }}
           />
 
           <Button
             type="link"
             block
             onClick={() => setMode(mode === "login" ? "register" : "login")}
-            style={{ color: "#3b82f6" }}
+            style={{ color: pal.primaryActive }}
           >
             {mode === "login"
               ? "¿No tenés cuenta? Registrate"
               : "¿Ya tenés cuenta? Iniciá sesión"}
           </Button>
           {accounts.length > 0 && (
-            <Button type="link" block onClick={() => setView("cards")} style={{ color: "#3b82f6" }}>
+            <Button type="link" block onClick={() => setView("cards")} style={{ color: pal.primaryActive }}>
               Volver a las cuentas guardadas
             </Button>
           )}

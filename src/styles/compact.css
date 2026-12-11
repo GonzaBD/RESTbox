@@ -25,10 +25,10 @@
 
 /* Scrollbars */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: rgba(128,128,128,0.4); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: var(--rb-border); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-.resp-handle:hover { background: #1677ff !important; }
+.resp-handle:hover { background: var(--rb-primary) !important; }
 
 /* Utility */
 .compact-space { gap: 4px; }
@@ -43,6 +43,6 @@
   padding: 5px 10px !important;
 }
 .restbox-tabs .ant-tabs-tab:hover { background: rgba(128,128,128,0.14) !important; }
-.restbox-tabs .ant-tabs-tab-active { background: rgba(22,119,255,0.14) !important; }
+.restbox-tabs .ant-tabs-tab-active { background: var(--rb-primary-subtle) !important; }
 .restbox-tabs .ant-tabs-tab-active .restbox-tab-name { font-weight: 600; }
 .restbox-tabs .ant-tabs-ink-bar { display: none !important; }

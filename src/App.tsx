@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Layout,
-  theme,
   ConfigProvider,
   Select,
   Button,
@@ -42,6 +41,8 @@ import MainPane from "./components/MainPane";
 import Login from "./components/Login";
 import CommandPalette from "./components/CommandPalette";
 import Settings from "./components/Settings";
+import { antdThemeFor, applyCssVars } from "./theme/tokens";
+import esES from "antd/locale/es_ES";
 
 function SidebarColumn({ children }: { children: any }) {
   const [collapsed, setCollapsed] = useState(() => {
@@ -91,6 +92,7 @@ export default function App() {
   const loadHist = useHistory((s) => s.load);
   const loadSettings = useSettings((s) => s.load);
   const settingsTheme = useSettings((s) => s.theme);
+  useEffect(() => { applyCssVars(settingsTheme === 'dark' ? 'dark' : 'light'); }, [settingsTheme]);
   const setTheme = useSettings((s) => s.setTheme);
   const openNew = useTabs((s) => s.openNew);
   const environments = useEnvironments((s) => s.environments);
@@ -222,7 +224,6 @@ export default function App() {
   if (!currentUser) return <Login />;
 
   const isDark = settingsTheme === "dark";
-  const antdTheme = isDark ? theme.darkAlgorithm : theme.defaultAlgorithm;
 
   const commands = [
     {
@@ -305,17 +306,12 @@ export default function App() {
   ];
 
   return (
-    <ConfigProvider
-      theme={{
-        algorithm: antdTheme,
-        token: { colorPrimary: "#ff6c37", borderRadius: 6, fontSize: 13 },
-      }}
-    >
+    <ConfigProvider locale={esES} theme={antdThemeFor(isDark ? 'dark' : 'light')}>
       <Layout
         style={{
           height: "100vh",
           overflow: "hidden",
-          background: isDark ? "#1e1e1e" : "#f5f5f5",
+          background: 'var(--rb-bg)',
         }}
       >
         {/* Header */}
@@ -324,8 +320,8 @@ export default function App() {
             height: 52,
             lineHeight: "52px",
             padding: "0 16px",
-            background: isDark ? "linear-gradient(180deg,#262628,#212123)" : "#ffffff",
-            borderBottom: `1px solid ${isDark ? "#3c3c3c" : "#e0e0e0"}`,
+            background: 'var(--rb-surface)',
+            borderBottom: '1px solid var(--rb-border-subtle)',
             display: "flex",
             alignItems: "center",
             gap: 10,
@@ -335,10 +331,10 @@ export default function App() {
             <Button size="small" icon={<PanelLeft size={14} />} onClick={() => window.dispatchEvent(new Event("restbox:toggle-sidebar"))} style={{ marginRight: 8 }} />
           </Tooltip>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9, marginRight: 2 }}>
-            <span style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(135deg,#3b82f6,#8b5cf6)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Box size={17} color="#fff" />
+            <span style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--rb-primary)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Box size={17} color="var(--rb-primary-text)" />
             </span>
-            <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: 0.2, color: isDark ? '#fff' : '#0f172a', lineHeight: 1 }}>RESTbox</span>
+            <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: 0.2, color: 'var(--rb-text)', lineHeight: 1 }}>RESTbox</span>
           </span>
           <Button type="primary" icon={<Plus size={14} />} onClick={() => openNew()} title="Nueva petición (Ctrl+N)" style={{ height: 34, padding: '4px 14px', borderRadius: 8, fontWeight: 600, marginLeft: 4 }}>Nueva petición</Button>
           <div style={{ flex: 1 }} />
@@ -348,7 +344,7 @@ export default function App() {
                 value={currentOrgId || undefined}
                 onChange={setOrg}
                 placeholder="Organización"
-                prefix={<Building2 size={14} color="#1677ff" />}
+                prefix={<Building2 size={14} color="var(--rb-primary)" />}
                 style={{ width: 172 }}
                 options={organizations.map((o: any) => ({
                   value: o.id,
@@ -359,21 +355,21 @@ export default function App() {
                 value={currentWorkspaceId || undefined}
                 onChange={setWorkspace}
                 placeholder="Espacio de trabajo"
-                prefix={<FolderOpen size={14} color="#fa8c16" />}
+                prefix={<FolderOpen size={14} color="var(--rb-secondary)" />}
                 style={{ width: 184 }}
                 options={workspaces.map((w: any) => ({
                   value: w.id,
                   label: w.name,
                 }))}
               />
-              <span style={{ width: 1, height: 22, background: isDark ? '#3c3c3c' : '#e0e0e0', margin: '0 2px' }} />
+              <span style={{ width: 1, height: 22, background: 'var(--rb-border)', margin: '0 2px' }} />
             </>
           )}
           <Select
             value={activeEnvId || undefined}
             onChange={setActiveEnv}
             placeholder="Entorno"
-            prefix={<Variable size={14} color="#52c41a" />}
+            prefix={<Variable size={14} color="var(--rb-secondary)" />}
             style={{ width: 172 }}
             options={environments.map((e) => ({ value: e.id, label: e.name }))}
             allowClear
@@ -413,8 +409,8 @@ export default function App() {
                   height: 8,
                   borderRadius: "50%",
                   background:
-                    apiLive === null ? "#888" : apiLive ? "#52c41a" : "#ff4d4f",
-                  boxShadow: apiLive ? "0 0 6px #52c41a" : "none",
+                    apiLive === null ? "var(--rb-text-muted)" : apiLive ? "var(--rb-success)" : "var(--rb-error)",
+                  boxShadow: apiLive ? "0 0 6px var(--rb-success)" : "none",
                   display: "inline-block",
                 }}
               />
@@ -431,7 +427,7 @@ export default function App() {
                 size="small"
                 icon={<Download size={14} />}
                 type={updateDownloaded ? "primary" : "default"}
-                style={!updateDownloaded ? { color: "#faad14" } : undefined}
+                style={!updateDownloaded ? { color: 'var(--rb-warning)' } : undefined}
                 onClick={openUpdater}
               />
             </Tooltip>
@@ -460,7 +456,7 @@ export default function App() {
             <PanelResizeHandle
               style={{
                 width: 4,
-                background: isDark ? "#3c3c3c" : "#e0e0e0",
+                background: 'var(--rb-border)',
                 cursor: "col-resize",
               }}
             />
@@ -489,7 +485,7 @@ export default function App() {
           <div>
             <div style={{ marginBottom: 8 }}>Descargando actualización…</div>
             <Progress percent={Math.round(updateProgress.percent || 0)} />
-            <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>
+            <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', marginTop: 4 }}>
               {(updateProgress.transferred / 1024 / 1024).toFixed(1)} / {(updateProgress.total / 1024 / 1024).toFixed(1)} MB
               {updateProgress.bytesPerSecond ? ` · ${(updateProgress.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s` : ''}
             </div>
@@ -503,7 +499,7 @@ export default function App() {
           </div>
         ) : updateError ? (
           <div>
-            <p style={{ marginTop: 0, color: '#ff4d4f' }}>No se pudo completar la actualización: {updateError}</p>
+            <p style={{ marginTop: 0, color: 'var(--rb-error)' }}>No se pudo completar la actualización: {updateError}</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button onClick={() => setUpdateModalOpen(false)}>Cerrar</Button>
               <Button type="primary" onClick={checkUpdatesManual}>Reintentar</Button>
@@ -512,7 +508,7 @@ export default function App() {
         ) : updateInfo ? (
           <div>
             <p style={{ marginTop: 0 }}>Hay una nueva versión disponible{updateInfo.version ? ` (${updateInfo.version})` : ''}.</p>
-            <p style={{ color: '#888', fontSize: 12 }}>Se descarga solo si confirmás. Podés seguir trabajando mientras tanto.</p>
+            <p style={{ color: 'var(--rb-text-muted)', fontSize: 12 }}>Se descarga solo si confirmás. Podés seguir trabajando mientras tanto.</p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <Button onClick={() => setUpdateModalOpen(false)}>Más tarde</Button>
               <Button type="primary" onClick={startUpdateDownload}>Descargar ahora</Button>

@@ -3,26 +3,29 @@ import { Tabs, Tag, Button, Input, Space, Table, message, Select } from "antd";
 import { Copy, Download, Search } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { useTabs } from "../stores/tabs";
+import { useSettings } from "../stores/settings";
+import { defineLagoonThemes } from "../theme/monaco";
 
 export default function ResponseViewer({ tabId }: { tabId: string }) {
   const tab = useTabs((s) => s.tabs.find((t) => t.id === tabId));
+  const monacoTheme = useSettings(s => (s.theme === 'dark' ? 'restbox-dark' : 'restbox-light'));
   const res = tab?.response;
   const [view, setView] = useState<"pretty" | "raw">("pretty");
   const [search, setSearch] = useState("");
 
   if (!res)
     return (
-      <div style={{ color: "#888", padding: 24, textAlign: "center" }}>
+      <div style={{ color: "var(--rb-text-muted)", padding: 24, textAlign: "center" }}>
         Todavía no hay respuesta. Ejecutá una petición para verla acá.
       </div>
     );
 
   const statusColor =
     res.status >= 200 && res.status < 300
-      ? "green"
+      ? '#059669'
       : res.status >= 400
-        ? "red"
-        : "orange";
+        ? '#DC2626'
+        : '#D97706';
 
   const bodyText = res.bodyText || "";
   const isJson = (() => {
@@ -132,7 +135,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
         <Editor
           height="360px"
           language={isJson ? "json" : "plaintext"}
-          theme="vs-dark"
+          theme={monacoTheme} beforeMount={defineLagoonThemes}
           value={filtered}
           options={{
             readOnly: true,
@@ -161,7 +164,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
   const cookieTab = (
     <div>
       {(res.cookies || []).length === 0 ? (
-        <div style={{ color: "#888" }}>No cookies</div>
+        <div style={{ color: "var(--rb-text-muted)" }}>No cookies</div>
       ) : (
         (res.cookies || []).map((c: string, i: number) => (
           <div key={i} style={{ fontFamily: "monospace", fontSize: 12 }}>
@@ -184,7 +187,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
           children: (
             <div style={{ fontSize: 12 }}>
               {!res.sentRequest && (
-                <div style={{ color: "#888" }}>No request info</div>
+                <div style={{ color: "var(--rb-text-muted)" }}>No request info</div>
               )}
               {res.sentRequest && (
                 <div>
@@ -192,7 +195,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
                     <strong>{res.sentRequest.method}</strong>{" "}
                     {res.sentRequest.url}
                   </div>
-                  <div style={{ marginTop: 8, color: "#888" }}>Headers</div>
+                  <div style={{ marginTop: 8, color: "var(--rb-text-muted)" }}>Headers</div>
                   <table
                     style={{
                       width: "100%",
@@ -203,7 +206,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
                     <tbody>
                       {Object.keys(res.sentRequest.headers || {}).map((k) => (
                         <tr key={k}>
-                          <td style={{ padding: "2px 4px", color: "#888" }}>
+                          <td style={{ padding: "2px 4px", color: "var(--rb-text-muted)" }}>
                             {k}
                           </td>
                           <td style={{ padding: "2px 4px" }}>
@@ -216,7 +219,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
                   {res.sentRequest.body &&
                     res.sentRequest.body !== "[binary/multipart]" && (
                       <>
-                        <div style={{ marginTop: 8, color: "#888" }}>Body</div>
+                        <div style={{ marginTop: 8, color: "var(--rb-text-muted)" }}>Body</div>
                         <pre style={{ whiteSpace: "pre-wrap", fontSize: 11 }}>
                           {res.sentRequest.body}
                         </pre>
@@ -233,11 +236,11 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
           children: (
             <div>
               {tests.length === 0 && (
-                <div style={{ color: "#888" }}>No tests</div>
+                <div style={{ color: "var(--rb-text-muted)" }}>No tests</div>
               )}
               {tests.map((t: any, i: number) => (
                 <div key={i} style={{ marginBottom: 4 }}>
-                  <Tag color={t.passed ? "green" : "red"}>
+                  <Tag color={t.passed ? '#059669' : "red"}>
                     {t.passed ? "PASS" : "FAIL"}
                   </Tag>{" "}
                   {t.name}
@@ -257,7 +260,7 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
           children: (
             <div style={{ fontFamily: "monospace", fontSize: 12 }}>
               {logs.length === 0 && (
-                <div style={{ color: "#888" }}>No logs</div>
+                <div style={{ color: "var(--rb-text-muted)" }}>No logs</div>
               )}
               {logs.map((l: string, i: number) => (
                 <div key={i}>{l}</div>

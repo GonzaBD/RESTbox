@@ -10,6 +10,7 @@ import { resolveRequest } from '../utils/variables';
 import { parseCurl, requestToCurl } from '../services/importExport';
 import { runScript } from '../services/scripting';
 import { useSettings } from '../stores/settings';
+import { defineLagoonThemes } from '../theme/monaco';
 import { genCode } from '../services/codegen';
 import KVEditor from './KVEditor';
 import type { ApiRequest } from '../types/models';
@@ -17,11 +18,11 @@ import type { ApiRequest } from '../types/models';
 const METHODS = ['GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS'];
 const methodColor = (m: string) => {
   const u = (m || '').toUpperCase();
-  if (u === 'GET') return '#52c41a';
-  if (u === 'POST') return '#faad14';
-  if (u === 'PUT') return '#1890ff';
-  if (u === 'PATCH') return '#722ed1';
-  if (u === 'DELETE') return '#ff4d4f';
+  if (u === 'GET') return '#059669';
+  if (u === 'POST') return '#D97706';
+  if (u === 'PUT') return '#2563EB';
+  if (u === 'PATCH') return '#7C5CD6';
+  if (u === 'DELETE') return '#DC2626';
   return '#8c8c8c';
 };
 
@@ -30,6 +31,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   const updateRequest = useTabs(s => s.updateRequest);
   const setResponse = useTabs(s => s.setResponse);
   const updateTab = useTabs(s => s.updateTab);
+  const monacoTheme = useSettings(s => (s.theme === 'dark' ? 'restbox-dark' : 'restbox-light'));
   const collections = useCollections(s => s.collections);
   const allFolders = useCollections(s => s.folders);
   const addRequest = useCollections(s => s.addRequest);
@@ -216,7 +218,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
 
   const bodyContent = () => {
     const bt = bodyType;
-    if (bt === 'none') return <div style={{ color: '#888', padding: 8 }}>No body</div>;
+    if (bt === 'none') return <div style={{ color: 'var(--rb-text-muted)', padding: 8 }}>No body</div>;
     if (bt === 'form' || bt === 'multipart') {
       const field = bt === 'form' ? 'form' : 'multipart';
       const rows = (r.body as any)[field] || [];
@@ -236,7 +238,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
             const p = await window.api.dialog.openFile({ properties: ['openFile'] });
             if (p && p[0]) setField({ body: { type: 'binary', binary: { filePath: p[0] } } });
           }}>Select file</Button>
-          <div style={{ marginTop: 8, color: '#888' }}>{r.body.binary?.filePath || 'No file selected'}</div>
+          <div style={{ marginTop: 8, color: 'var(--rb-text-muted)' }}>{r.body.binary?.filePath || 'No file selected'}</div>
         </div>
       );
     }
@@ -246,7 +248,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       <Editor
         height="300px"
         language={lang}
-        theme="vs-dark"
+        theme={monacoTheme} beforeMount={defineLagoonThemes}
         value={r.body.raw || ''}
         onChange={(v) => setField({ body: { ...r.body, raw: v || '' } })}
         options={{ minimap: { enabled: false }, fontSize: 13 }}
@@ -279,7 +281,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       case 'custom':
         return <Input placeholder="Authorization header value" value={a.header || ''} onChange={e => setAuth({ header: e.target.value })} />;
       default:
-        return <div style={{ color: '#888' }}>No auth</div>;
+        return <div style={{ color: 'var(--rb-text-muted)' }}>No auth</div>;
     }
   };
 
@@ -350,14 +352,14 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
                 />
                 {showAutoHeaders && autoBuilt && (
                   <div style={{ marginTop: 8 }}>
-                    <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>Autogeneradas</div>
+                    <div style={{ fontSize: 11, color: 'var(--rb-text-muted)', marginBottom: 4 }}>Autogeneradas</div>
                     <table style={{ width: '100%', fontSize: 11, borderCollapse: 'collapse' }}>
                       <tbody>
                         {(autoBuilt.autoHeaders || []).map((a: any, i: number) => (
-                          <tr key={'a'+i}><td style={{ padding: '2px 4px', color: '#888' }}>{a.key}</td><td style={{ padding: '2px 4px' }}>{a.value}</td><td style={{ padding: '2px 4px', color: '#52c41a' }}>auto</td></tr>
+                          <tr key={'a'+i}><td style={{ padding: '2px 4px', color: 'var(--rb-text-muted)' }}>{a.key}</td><td style={{ padding: '2px 4px' }}>{a.value}</td><td style={{ padding: '2px 4px', color: 'var(--rb-success)' }}>auto</td></tr>
                         ))}
                         {(autoBuilt.transportHeaders || []).map((a: any, i: number) => (
-                          <tr key={'t'+i}><td style={{ padding: '2px 4px', color: '#888' }}>{a.key}</td><td style={{ padding: '2px 4px' }}>{a.value}</td><td style={{ padding: '2px 4px', color: '#1890ff' }}>transport</td></tr>
+                          <tr key={'t'+i}><td style={{ padding: '2px 4px', color: 'var(--rb-text-muted)' }}>{a.key}</td><td style={{ padding: '2px 4px' }}>{a.value}</td><td style={{ padding: '2px 4px', color: 'var(--rb-info)' }}>transport</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -399,11 +401,11 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
               <div style={{ display: 'flex', gap: 8 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ marginBottom: 4, fontWeight: 600 }}>Pre-request Script</div>
-                  <Editor height="220px" language="javascript" theme="vs-dark" value={r.preScript || ''} onChange={(v) => setField({ preScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                  <Editor height="220px" language="javascript" theme={monacoTheme} beforeMount={defineLagoonThemes} value={r.preScript || ''} onChange={(v) => setField({ preScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ marginBottom: 4, fontWeight: 600 }}>Post-response Script</div>
-                  <Editor height="220px" language="javascript" theme="vs-dark" value={r.postScript || ''} onChange={(v) => setField({ postScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                  <Editor height="220px" language="javascript" theme={monacoTheme} beforeMount={defineLagoonThemes} value={r.postScript || ''} onChange={(v) => setField({ postScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
                 </div>
               </div>
             ),
@@ -445,7 +447,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           { value: 'csharp', label: 'C# (HttpClient)' },
           { value: 'java', label: 'Java' },
         ]} />
-        <Editor height="320px" language="plaintext" theme="vs-dark" value={genCode(codeLang, r)} options={{ readOnly: true, minimap: { enabled: false } }} />
+        <Editor height="320px" language="plaintext" theme={monacoTheme} beforeMount={defineLagoonThemes} value={genCode(codeLang, r)} options={{ readOnly: true, minimap: { enabled: false } }} />
       </Modal>
       <Modal title="Importar cURL" open={curlOpen} onCancel={() => setCurlOpen(false)} okText="Importar" cancelText="Cancelar" onOk={() => {
         if (!curlText.trim()) return;
@@ -463,7 +465,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Nombre" style={{ marginBottom: 8 }} />
         {!r.collectionId && (
           <>
-            <div style={{ fontSize: 12, color: '#888', marginBottom: 4 }}>Colección</div>
+            <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', marginBottom: 4 }}>Colección</div>
             <Select
               placeholder="Seleccionar colección"
               style={{ width: '100%' }}
@@ -471,7 +473,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
               onChange={v => { setSaveCollId(v); setSaveFolderId(undefined); }}
               options={collections.map(c => ({ value: c.id, label: c.name }))}
             />
-            <div style={{ fontSize: 12, color: '#888', margin: '10px 0 4px' }}>Carpeta</div>
+            <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', margin: '10px 0 4px' }}>Carpeta</div>
             <Select
               placeholder="Carpeta (opcional)"
               style={{ width: '100%' }}

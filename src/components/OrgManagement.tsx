@@ -84,7 +84,7 @@ export default function OrgManagement({ open, onClose, embedded }: { open: boole
   const content = (
     <>
       {!auth.remote && (
-        <div style={{ color: '#faad14', marginBottom: 12 }}>
+        <div style={{ color: 'var(--rb-warning)', marginBottom: 12 }}>
           Iniciá sesión con una cuenta del servidor para gestionar organizaciones.
         </div>
       )}
@@ -126,7 +126,7 @@ export default function OrgManagement({ open, onClose, embedded }: { open: boole
                 options={[{ value: 'admin', label: 'Admin' }, { value: 'editor', label: 'Editor' }, { value: 'viewer', label: 'Lector' }]} />
               <Button type="primary" loading={loading} onClick={invite}>Invitar</Button>
             </Space>
-            <div style={{ fontSize: 11, color: '#888', marginTop: -6 }}>El usuario debe estar registrado primero.</div>
+            <div style={{ fontSize: 11, color: 'var(--rb-text-muted)', marginTop: -6 }}>El usuario debe estar registrado primero.</div>
 
             <Divider titlePlacement="start" plain style={{ margin: "8px 0" }}>Miembros</Divider>
             <List

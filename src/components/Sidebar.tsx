@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown, Progress, Spin } from 'antd';
+import { Tabs, Button, Input, Tree, List, Modal, Space, message, Dropdown, Progress, Spin } from 'antd';
 import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Upload, Trash2, CheckCircle, MoreHorizontal, Search, ArrowUpDown } from 'lucide-react';
 import { useCollections } from '../stores/collections';
 import { importPostmanCollection, importHoppscotchCollection, isHoppscotchCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
@@ -11,11 +11,11 @@ import type { Folder } from '../types/models';
 
 const methodColor = (m: string) => {
   const u = (m || '').toUpperCase();
-  if (u === 'GET') return '#52c41a';
-  if (u === 'POST') return '#faad14';
-  if (u === 'PUT') return '#1890ff';
-  if (u === 'PATCH') return '#722ed1';
-  if (u === 'DELETE') return '#ff4d4f';
+  if (u === 'GET') return '#059669';
+  if (u === 'POST') return '#D97706';
+  if (u === 'PUT') return '#2563EB';
+  if (u === 'PATCH') return '#7C5CD6';
+  if (u === 'DELETE') return '#DC2626';
   return '#8c8c8c';
 };
 import KVEditor from './KVEditor';
@@ -40,7 +40,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const loadedWsId = useCollections(s => s.loadedWorkspaceId);
   const isRemote = useAuth(s => s.remote);
   const currentWsId = useAuth(s => s.currentWorkspaceId);
-  const awaitingRemote = !!(isRemote && currentWsId && loadedWsId !== currentWsId && !collSyncError);
+  const awaitingRemote = !!(isRemote && !collSyncError && (!loadedWsId || loadedWsId !== currentWsId));
   const revealKey = useCollections(s => s.revealKey);
   const revealTs = useCollections(s => s.revealTs);
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
@@ -194,7 +194,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         return {
           title: f.name,
           key: 'folder:' + f.id,
-          icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
+          icon: <FolderIcon size={14} color="var(--rb-text-secondary)" style={{ verticalAlign: 'middle' }} />,
           children: [
             ...subFolders.map(buildFolder),
             ...reqs.map(r => ({ title: reqTitle(r), key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true })),
@@ -227,18 +227,18 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         title: (
           <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
             <span style={{ display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', gap: 4, whiteSpace: 'nowrap' }}>
-              <span style={{ display: 'inline' }}>{c.name}{c.createdByName ? <span style={{ color: '#888', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
+              <span style={{ display: 'inline' }}>{c.name}{c.createdByName ? <span style={{ color: 'var(--rb-text-muted)', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
               <span title={sortDir === 'asc' ? 'Ordenado A→Z · clic para Z→A' : sortDir === 'desc' ? 'Ordenado Z→A · clic para quitar orden' : 'Ordenar colecciones y peticiones'} onClick={(e) => { e.stopPropagation(); cycleSort(c.id); }} style={{ display: 'inline-flex', cursor: 'pointer' }}>
-                <ArrowUpDown size={12} style={{ opacity: sortDir ? 1 : 0.45, color: sortDir ? '#1677ff' : '#888' }} />
+                <ArrowUpDown size={12} style={{ opacity: sortDir ? 1 : 0.45, color: sortDir ? 'var(--rb-primary)' : 'var(--rb-text-muted)' }} />
               </span>
               <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
-                <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: '#888' }} />
+                <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--rb-text-muted)' }} />
               </Dropdown>
             </span>
           </Dropdown>
         ),
         key: 'coll:' + c.id,
-        icon: <FolderIcon size={14} color="#d4a017" style={{ verticalAlign: 'middle' }} />,
+        icon: <FolderIcon size={14} color="var(--rb-text-secondary)" style={{ verticalAlign: 'middle' }} />,
         children,
       };
     });
@@ -385,7 +385,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                           message.success('Importado');
                         } catch (e: any) { console.error(e); message.error('Import failed: ' + e.message); }
                       }
-                    }} style={{ flex: 1, height: 36, fontWeight: 600, color: '#e8590c', borderColor: '#e8590c', background: 'transparent' }}><Send size={13} color="#e8590c" style={{ verticalAlign: 'middle', marginRight: 4 }} />Importar colección</Button>
+                    }} style={{ flex: 1, height: 36, fontWeight: 600, color: 'var(--rb-secondary)', borderColor: 'var(--rb-secondary)', background: 'transparent' }}><Send size={13} color="var(--rb-secondary)" style={{ verticalAlign: 'middle', marginRight: 4 }} />Importar colección</Button>
                     <Dropdown
                       menu={{ items: [
                         { key: 'runner', label: 'Runner', onClick: () => setRunnerState(true) },
@@ -411,22 +411,18 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                       icon={<ArrowUpDown size={13} />}
                       title={globalSort === 'asc' ? 'Orden global A→Z (colecciones, carpetas y peticiones) · clic para Z→A' : globalSort === 'desc' ? 'Orden global Z→A · clic para quitar' : 'Ordenar todo A→Z: colecciones, carpetas y peticiones (recursivo)'}
                       onClick={cycleGlobalSort}
-                      style={globalSort ? { color: '#1677ff' } : undefined}
+                      style={globalSort ? { color: 'var(--rb-primary)' } : undefined}
                     >{globalSort === 'asc' ? 'A→Z' : globalSort === 'desc' ? 'Z→A' : 'Ordenar todo'}</Button>
                   </div>
                   {awaitingRemote ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#888', fontSize: 12, padding: '14px 4px' }}>
-                      <Spin size="small" /><span style={{ opacity: 0.75 }}>Cargando colecciones…</span>
+                    <div style={{ height: 340, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'var(--rb-text-muted)', fontSize: 13 }}>
+                      <Spin />
+                      <span style={{ opacity: 0.85 }}>Cargando colecciones…</span>
                     </div>
                   ) : (
                     <>
                       {collSyncError && isRemote && (
-                        <div style={{ color: '#faad14', fontSize: 11, padding: '2px 4px 6px' }}>Sin conexión · mostrando datos locales</div>
-                      )}
-                      {collSyncing && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#888', fontSize: 12, padding: '2px 4px 6px' }}>
-                          <Spin size="small" /><span style={{ opacity: 0.75 }}>Cargando colecciones…</span>
-                        </div>
+                        <div style={{ color: 'var(--rb-warning)', fontSize: 11, padding: '2px 4px 6px' }}>Sin conexión · mostrando datos locales</div>
                       )}
                       <Tree
                         showIcon
@@ -512,17 +508,17 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                             onMouseLeave={ev => { if (!isActive) ev.currentTarget.style.background = 'transparent'; }}
                             style={{
                               display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 8,
-                              background: isActive ? 'rgba(82,196,26,0.10)' : 'transparent',
-                              border: `1px solid ${isActive ? 'rgba(82,196,26,0.45)' : 'transparent'}`,
+                              background: isActive ? 'var(--rb-secondary-subtle)' : 'transparent',
+                              border: `1px solid ${isActive ? 'var(--rb-secondary-border)' : 'transparent'}`,
                               cursor: 'pointer',
                             }}
                           >
-                            <span style={{ width: 28, height: 28, borderRadius: 8, background: isActive ? 'rgba(82,196,26,0.18)' : 'rgba(128,128,128,0.12)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                              <Variable size={15} style={{ color: isActive ? '#52c41a' : '#8c8c8c' }} />
+                            <span style={{ width: 28, height: 28, borderRadius: 8, background: isActive ? 'var(--rb-secondary-subtle)' : 'rgba(128,128,128,0.12)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <Variable size={15} style={{ color: isActive ? 'var(--rb-secondary)' : 'var(--rb-text-muted)' }} />
                             </span>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 14, fontWeight: isActive ? 600 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.name}</div>
-                              <div style={{ fontSize: 12, color: '#888' }}>{(e.variables || []).length} variables{isActive ? ' · Activo' : ''}</div>
+                              <div style={{ fontSize: 12, color: 'var(--rb-text-muted)' }}>{(e.variables || []).length} variables{isActive ? ' · Activo' : ''}</div>
                             </div>
                             <Dropdown menu={{ items: menuItems }} trigger={['click']}>
                               <Button size="small" type="text" icon={<MoreHorizontal size={14} />} />
@@ -546,15 +542,41 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                     size="small"
                     locale={{ emptyText: 'Sin historial todavía' }}
                     dataSource={history}
-                    renderItem={(h) => (
-                      <List.Item onClick={() => useTabs.getState().openNew(h.request)} style={{ cursor: 'pointer' }}>
-                        <div style={{ fontSize: 12 }}>
-                          <Tag color={h.status >= 200 && h.status < 300 ? 'green' : 'red'}>{h.method}</Tag>
-                          <div style={{ wordBreak: 'break-all' }}>{h.url}</div>
-                          <div style={{ color: '#888' }}>{h.status} · {h.duration}ms</div>
-                        </div>
-                      </List.Item>
-                    )}
+                    renderItem={(h) => {
+                      const mc = methodColor(h.method);
+                      const stColor = h.status >= 200 && h.status < 300 ? 'var(--rb-success)' : h.status === 0 || h.status >= 400 ? 'var(--rb-error)' : h.status < 400 ? 'var(--rb-info)' : 'var(--rb-warning)';
+                      const rel = (() => {
+                        const diff = Date.now() - new Date(h.timestamp).getTime();
+                        const mins = Math.floor(diff / 60000);
+                        if (mins < 1) return 'ahora';
+                        if (mins < 60) return `hace ${mins} min`;
+                        const hrs = Math.floor(mins / 60);
+                        if (hrs < 24) return `hace ${hrs} h`;
+                        const d = new Date(h.timestamp);
+                        return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+                      })();
+                      const sz = h.size >= 1024 * 1024 ? `${(h.size / 1024 / 1024).toFixed(1)} MB` : h.size >= 1024 ? `${(h.size / 1024).toFixed(1)} KB` : `${h.size || 0} B`;
+                      return (
+                        <List.Item onClick={() => useTabs.getState().openNew(h.request)} style={{ cursor: 'pointer', border: 'none', padding: 0, marginBottom: 6 }}>
+                          <div
+                            title={h.url}
+                            style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--rb-border-subtle)', background: 'transparent', transition: 'background 120ms' }}
+                            onMouseEnter={e => { e.currentTarget.style.background = 'var(--rb-surface-hover)'; }}
+                            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                          >
+                            <span style={{ color: mc, background: mc + '22', border: `1px solid ${mc}44`, fontWeight: 700, fontSize: 10, padding: '2px 0', borderRadius: 6, letterSpacing: 0.3, lineHeight: '14px', width: 52, textAlign: 'center', flexShrink: 0 }}>{h.method}</span>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.url}</div>
+                              <div style={{ fontSize: 11, color: 'var(--rb-text-muted)', marginTop: 1 }}>{rel}</div>
+                            </div>
+                            <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: stColor }}>{h.status || 'Error'}</div>
+                              <div style={{ fontSize: 11, color: 'var(--rb-text-muted)' }}>{h.duration}ms · {sz}</div>
+                            </div>
+                          </div>
+                        </List.Item>
+                      );
+                    }}
                   />
                 </div>
               ),
@@ -593,7 +615,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
             : all;
           return (
             <>
-              <Input allowClear prefix={<Search size={14} style={{ color: '#888' }} />} placeholder="Buscar variable por nombre, valor o descripción" value={envSearch} onChange={e => setEnvSearch(e.target.value)} style={{ marginBottom: 8 }} />
+              <Input allowClear prefix={<Search size={14} style={{ color: 'var(--rb-text-muted)' }} />} placeholder="Buscar variable por nombre, valor o descripción" value={envSearch} onChange={e => setEnvSearch(e.target.value)} style={{ marginBottom: 8 }} />
               <KVEditor
                 rows={visible}
                 onChange={(nv) => {
@@ -632,8 +654,8 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
           return (
             <div>
               <p>¿Seguro que querés eliminar <strong>{env?.name}</strong>?</p>
-              <p style={{ color: '#888', fontSize: 12 }}>Esto eliminará permanentemente este entorno y sus {(env?.variables || []).length} variable(s).</p>
-              {deleteEnvId === activeEnvId && <p style={{ color: '#faad14', fontSize: 12 }}>Este entorno está activo actualmente.</p>}
+              <p style={{ color: 'var(--rb-text-muted)', fontSize: 12 }}>Esto eliminará permanentemente este entorno y sus {(env?.variables || []).length} variable(s).</p>
+              {deleteEnvId === activeEnvId && <p style={{ color: 'var(--rb-warning)', fontSize: 12 }}>Este entorno está activo actualmente.</p>}
             </div>
           );
         })()}
@@ -654,16 +676,16 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
           return (
             <div>
               <p>¿Seguro que querés eliminar <strong>{c?.name}</strong>?</p>
-              <p style={{ color: '#888', fontSize: 12 }}>Esto eliminará permanentemente {folderCount} carpeta(s) y {reqCount} petición(es).</p>
+              <p style={{ color: 'var(--rb-text-muted)', fontSize: 12 }}>Esto eliminará permanentemente {folderCount} carpeta(s) y {reqCount} petición(es).</p>
             </div>
           );
         })()}
       </Modal>
       </div>
       {importing && (
-        <div style={{ padding: '6px 8px', borderTop: '1px solid #303030', fontSize: 11, color: '#888', flexShrink: 0 }}>
+        <div style={{ padding: '6px 8px', borderTop: '1px solid #303030', fontSize: 11, color: 'var(--rb-text-muted)', flexShrink: 0 }}>
           Sincronizando {importing.label}… {importing.done}/{importing.total}
-          <Progress percent={Math.round((importing.done / Math.max(importing.total, 1)) * 100)} size="small" showInfo={false} strokeColor="#3b82f6" />
+          <Progress percent={Math.round((importing.done / Math.max(importing.total, 1)) * 100)} size="small" showInfo={false} strokeColor="var(--rb-primary)" />
         </div>
       )}
       <CollectionRunner open={runnerState} onClose={() => setRunnerState(false)} />

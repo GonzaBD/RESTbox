@@ -113,7 +113,7 @@ export default function CollectionRunner({ open, onClose }: { open: boolean; onC
         <Button onClick={handleImportData}>Import Data (CSV/JSON)</Button>
         <Button type="primary" loading={running} onClick={run}>Run</Button>
       </Space>
-      {dataRows.length > 0 && <div style={{ marginBottom: 8, color: '#888' }}>Data rows: {dataRows.length}</div>}
+      {dataRows.length > 0 && <div style={{ marginBottom: 8, color: 'var(--rb-text-muted)' }}>Data rows: {dataRows.length}</div>}
       {results.length > 0 && (
         <div>
           <div style={{ marginBottom: 8 }}>Summary: {passedCount}/{results.length} passed</div>
