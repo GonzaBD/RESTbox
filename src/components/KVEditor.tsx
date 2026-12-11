@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Table, Input, Checkbox, Button, theme } from 'antd';
 import { Plus, Trash2 } from 'lucide-react';
 import { uid } from '../utils/id';
@@ -13,6 +13,7 @@ interface Props {
   showType?: boolean;
   typeOptions?: { label: string; value: string }[];
   keySuggestions?: string[];
+  footerExtra?: ReactNode;
 }
 
 function SuggestInput({ value, onChange, options, placeholder, size }: {
@@ -59,7 +60,7 @@ function SuggestInput({ value, onChange, options, placeholder, size }: {
   );
 }
 
-export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions, keySuggestions }: Props) {
+export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions, keySuggestions, footerExtra }: Props) {
   const update = (id: string, patch: any) => onChange(rows.map(r => r.id === id ? { ...r, ...patch } : r));
   const remove = (id: string) => onChange(rows.filter(r => r.id !== id));
   const add = () => onChange([...rows, { id: uid(), key: '', value: '', enabled: true, description: '', type: 'text' }]);
@@ -102,7 +103,10 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
   return (
     <div>
       <Table size="small" pagination={false} locale={{ emptyText: 'Sin elementos, usá Agregar para sumar uno' }} dataSource={rows} columns={columns} rowKey="id" />
-      <Button size="small" icon={<Plus size={14} />} onClick={add} style={{ marginTop: 8 }}>Agregar</Button>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+        <Button size="small" icon={<Plus size={14} />} onClick={add}>Agregar</Button>
+        {footerExtra}
+      </div>
     </div>
   );
 }

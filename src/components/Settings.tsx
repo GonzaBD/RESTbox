@@ -72,7 +72,7 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
           }
         }}>Buscar actualización</Button>
       </Space>
-      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.28</div>
+      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.29</div>
     </>
   );
 

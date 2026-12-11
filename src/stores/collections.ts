@@ -3,6 +3,7 @@ import { uid } from '../utils/id';
 import type { Collection, Folder, ApiRequest } from '../types/models';
 import { storage } from '../services/storage';
 import { remoteApi } from '../services/remoteApi';
+import { message } from 'antd';
 
 interface State {
   collections: Collection[];
@@ -18,6 +19,8 @@ interface State {
   importing: { label: string; done: number; total: number } | null;
   activeCollectionId: string | null;
   setActiveCollection: (id: string | null) => void;
+  activeFolderId: string | null;
+  setActiveFolder: (id: string | null) => void;
   load: () => Promise<void>;
   save: () => Promise<void>;
   loadRemote: (workspaceId: string) => Promise<void>;
@@ -50,6 +53,8 @@ export const useCollections = create<State>((set, get) => ({
   importing: null,
   activeCollectionId: null,
   setActiveCollection: (id) => set({ activeCollectionId: id }),
+  activeFolderId: null,
+  setActiveFolder: (id) => set({ activeFolderId: id }),
   load: async () => {
     const data = await storage.get<any>('collections');
     if (data) {
@@ -303,7 +308,7 @@ export const useCollections = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote) {
-      try { await remoteApi.updateRequest(id, { collectionId, folderId }); } catch (e) { console.error('remote moveRequest failed', e); }
+      try { await remoteApi.updateRequest(id, { collectionId, folderId: folderId ?? null }); } catch (e) { console.error('remote moveRequest failed', e); message.error('No se pudo mover la petición en el servidor'); }
     }
     set(s => ({ requests: s.requests.map(r => r.id === id ? { ...r, collectionId, folderId } : r) }));
     get().save();

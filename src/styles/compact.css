@@ -3,7 +3,7 @@
 .ant-btn-sm { height: 28px; padding: 0 10px; font-size: 13px; }
 .ant-input, .ant-input-affix-wrapper, .ant-input-sm { height: 28px; font-size: 13px; }
 .ant-input-affix-wrapper > input.ant-input { height: auto !important; }
-.ant-select-selector { height: 32px !important; font-size: 14px !important; line-height: 30px !important; }
+.ant-select-selector { height: 36px !important; font-size: 14px !important; line-height: 34px !important; }
 .ant-tabs-tab { padding: 6px 10px !important; font-size: 13px !important; }
 .ant-table { font-size: 13px; }
 .ant-table-thead > tr > th { padding: 4px 8px !important; font-size: 12px; }

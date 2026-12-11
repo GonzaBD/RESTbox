@@ -304,15 +304,7 @@ export function parseCurl(curl: string): Partial<ApiRequest> {
     const key = h.slice(0, idx).trim();
     const value = h.slice(idx + 1).trim();
     if (!key) return;
-    if (key.toLowerCase() === 'authorization' && /^bearer\s+/i.test(value)) r.auth = { type: 'bearer', token: value.replace(/^bearer\s+/i, '').trim() };
-    else if (key.toLowerCase() === 'authorization' && /^basic\s+/i.test(value)) {
-      try {
-        const dec = atob(value.replace(/^basic\s+/i, '').trim());
-        const [u, ...rest] = dec.split(':');
-        r.auth = { type: 'basic', username: u, password: rest.join(':') };
-      } catch { r.headers.push({ id: uid(), key, value, enabled: true }); }
-    }
-    else r.headers.push({ id: uid(), key, value, enabled: true });
+    r.headers.push({ id: uid(), key, value, enabled: true });
   };
   const addUser = (v: string) => {
     const [u, ...rest] = v.split(':');

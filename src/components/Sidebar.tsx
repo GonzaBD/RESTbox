@@ -247,10 +247,38 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const handleTreeDrop = (info: any) => {
     const dragKey = String(info.dragNode?.key ?? '');
     const dropKey = String(info.node?.key ?? '');
-    if (!dragKey.startsWith('coll:') || !dropKey.startsWith('coll:')) return;
+    const dragKind = dragKey.slice(0, dragKey.indexOf(':'));
+    const dropKind = dropKey.slice(0, dropKey.indexOf(':'));
+    const dropId = dropKey.slice(dropKey.indexOf(':') + 1);
+    if (dragKind === 'req') {
+      const dragId = dragKey.slice(4);
+      let targetCollId: string | undefined;
+      let targetFolderId: string | undefined;
+      if (dropKind === 'coll') {
+        targetCollId = dropId;
+      } else if (dropKind === 'folder') {
+        const f = folders.find(x => x.id === dropId);
+        if (!f) return;
+        targetCollId = f.collectionId;
+        targetFolderId = info.dropPosition === 0 ? f.id : f.parentId;
+      } else if (dropKind === 'req') {
+        const tr = requests.find(x => x.id === dropId);
+        if (!tr) return;
+        targetCollId = tr.collectionId;
+        targetFolderId = tr.folderId;
+      } else return;
+      const cur = requests.find(x => x.id === dragId);
+      if (!cur || !targetCollId) return;
+      if (cur.collectionId === targetCollId && (cur.folderId || undefined) === (targetFolderId || undefined)) return;
+      useCollections.getState().moveRequest(dragId, targetCollId, targetFolderId);
+      const expand: string[] = ['coll:' + targetCollId];
+      if (targetFolderId) expand.push('folder:' + targetFolderId);
+      setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
+      return;
+    }
+    if (dragKind !== 'coll' || dropKind !== 'coll') return;
     if (info.dropPosition === 0) return;
     const dragId = dragKey.slice(5);
-    const dropId = dropKey.slice(5);
     if (dragId === dropId) return;
     const rank = new Map(manualOrder.map((id, i) => [id, i]));
     const current = [...collections].sort((a: any, b: any) => {
@@ -280,9 +308,13 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     if (String(k).startsWith('req:')) {
       const id = String(k).slice(4);
       const r = requests.find(x => x.id === id);
-      if (r) openSaved(id, r);
+      if (r) { openSaved(id, r); if (r.collectionId) useCollections.getState().setActiveCollection(r.collectionId); useCollections.getState().setActiveFolder(r.folderId || null); }
+    } else if (String(k).startsWith('folder:')) {
+      const f = folders.find(x => x.id === String(k).slice(7));
+      if (f) { useCollections.getState().setActiveCollection(f.collectionId); useCollections.getState().setActiveFolder(f.id); }
     } else if (String(k).startsWith('coll:')) {
       useCollections.getState().setActiveCollection(String(k).slice(5));
+      useCollections.getState().setActiveFolder(null);
     }
   };
 
@@ -509,7 +541,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
               label: 'Historial',
               children: (
                 <div>
-                  {history.length > 0 && <Button size="small" danger onClick={() => clearHistory()} style={{ marginBottom: 8 }}>Limpiar</Button>}
+                  {history.length > 0 && <Button type="primary" danger icon={<Trash2 size={15} />} onClick={() => clearHistory()} style={{ width: '100%', height: 36, padding: '4px 16px', fontWeight: 600, marginBottom: 8 }}>Limpiar</Button>}
                   <List
                     size="small"
                     locale={{ emptyText: 'Sin historial todavía' }}

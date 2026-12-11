@@ -31,6 +31,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   const setResponse = useTabs(s => s.setResponse);
   const updateTab = useTabs(s => s.updateTab);
   const collections = useCollections(s => s.collections);
+  const allFolders = useCollections(s => s.folders);
   const addRequest = useCollections(s => s.addRequest);
   const updateSaved = useCollections(s => s.updateRequest);
 
@@ -41,10 +42,11 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   const [curlOpen, setCurlOpen] = useState(false);
   const [curlText, setCurlText] = useState('');
   const [saveCollId, setSaveCollId] = useState<string | undefined>(undefined);
+  const [saveFolderId, setSaveFolderId] = useState<string | undefined>(undefined);
   const [saveName, setSaveName] = useState('');
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeLang, setCodeLang] = useState('curl');
-  const [showAutoHeaders, setShowAutoHeaders] = useState(true);
+  const [showAutoHeaders, setShowAutoHeaders] = useState(false);
   const [autoBuilt, setAutoBuilt] = useState<any>(null);
 
   useEffect(() => {
@@ -156,9 +158,29 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
 
   const handleSave = () => {
     setSaveName(r.name);
-    const active = useCollections.getState().activeCollectionId;
-    setSaveCollId(active && collections.some(c => c.id === active) ? active : undefined);
+    const st = useCollections.getState();
+    const active = st.activeCollectionId;
+    const collId = r.collectionId || (active && collections.some(c => c.id === active) ? active : collections[0]?.id);
+    setSaveCollId(collId);
+    if (!r.collectionId && collId === active && active) setSaveFolderId(st.activeFolderId || undefined);
+    else setSaveFolderId(undefined);
     setSaveModal(true);
+  };
+
+  const saveFolderOptions = () => {
+    const out: any[] = [{ value: '__root__', label: 'Raíz de la colección' }];
+    if (!saveCollId) return out;
+    const walk = (parentId: string | null, depth: number) => {
+      allFolders
+        .filter(f => f.collectionId === saveCollId && (f.parentId || null) === (parentId || null))
+        .sort((a, b) => String(a.name).localeCompare(String(b.name)))
+        .forEach(f => {
+          out.push({ value: f.id, label: '\u00a0\u00a0'.repeat(depth) + f.name });
+          walk(f.id, depth + 1);
+        });
+    };
+    walk(null, 0);
+    return out;
   };
 
   const doSave = async () => {
@@ -184,8 +206,8 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       }
     } else {
       if (!saveCollId) { message.warning('Seleccioná una colección'); return; }
-      const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId });
-      setField({ id: nr.id, collectionId: nr.collectionId, name: nr.name });
+      const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId, folderId: saveFolderId || undefined });
+      setField({ id: nr.id, collectionId: nr.collectionId, folderId: nr.folderId, name: nr.name });
       updateTab(tabId, { requestId: nr.id, dirty: false });
       message.success('Guardado en colección');
       setSaveModal(false);
@@ -265,13 +287,13 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
     <div>
       {/* Top bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, width: '100%' }}>
-        <Select value={r.method} onChange={v => setField({ method: v })} options={METHODS.map(m => ({ value: m, label: <span style={{ color: methodColor(m), fontWeight: 600 }}>{m}</span> }))} style={{ width: 90 }} />
+        <Select value={r.method} onChange={v => setField({ method: v })} options={METHODS.map(m => ({ value: m, label: <span style={{ color: methodColor(m), fontWeight: 600 }}>{m}</span> }))} style={{ width: 96, height: 36 }} />
         <VarInput
           value={r.url}
           onChange={e => setField({ url: e.target.value })}
           placeholder="https://api.example.com/endpoint"
           collectionId={r.collectionId}
-          style={{ flex: 1, minWidth: 200 }}
+          style={{ flex: 1, minWidth: 200, height: 36 }}
           onPressEnter={handleSend}
         />
         <Button type="primary" size="large" icon={<Send size={16} />} loading={sending} onClick={handleSend} style={{ height: 36, fontWeight: 600, padding: '0 20px' }}>Enviar</Button>
@@ -302,16 +324,6 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       <Tabs
         items={[
           {
-            key: 'pathParams',
-            label: `Ruta${(r.pathParams || []).length ? ' (' + (r.pathParams || []).filter((p:any)=>p.enabled!==false&&p.key).length + ')' : ''}`,
-            children: (
-              <KVEditor
-                rows={r.pathParams || []}
-                onChange={(rows) => setField({ pathParams: rows })}
-              />
-            ),
-          },
-          {
             key: 'params',
             label: `Parámetros${(r.params || []).filter((p:any)=>p.enabled!==false&&p.key).length ? ' (' + (r.params || []).filter((p:any)=>p.enabled!==false&&p.key).length + ')' : ''}`,
             children: (
@@ -330,15 +342,15 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
                   rows={r.headers || []}
                   onChange={(rows) => setField({ headers: rows })}
                   keySuggestions={['Content-Type', 'Authorization', 'Accept', 'Accept-Language', 'User-Agent', 'Cache-Control', 'X-Api-Key', 'X-Request-Id', 'Origin', 'Referer', 'Cookie']}
+                  footerExtra={(
+                    <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                      <input type="checkbox" checked={showAutoHeaders} onChange={e => setShowAutoHeaders(e.target.checked)} /> Mostrar cabeceras autogeneradas
+                    </label>
+                  )}
                 />
-                <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <label style={{ fontSize: 12 }}>
-                    <input type="checkbox" checked={showAutoHeaders} onChange={e => setShowAutoHeaders(e.target.checked)} /> Show auto-generated headers
-                  </label>
-                </div>
                 {showAutoHeaders && autoBuilt && (
                   <div style={{ marginTop: 8 }}>
-                    <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>Auto-generated</div>
+                    <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>Autogeneradas</div>
                     <table style={{ width: '100%', fontSize: 11, borderCollapse: 'collapse' }}>
                       <tbody>
                         {(autoBuilt.autoHeaders || []).map((a: any, i: number) => (
@@ -450,13 +462,24 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       <Modal title="Guardar petición" open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)} okText="Guardar" cancelText="Cancelar">
         <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Nombre" style={{ marginBottom: 8 }} />
         {!r.collectionId && (
-          <Select
-            placeholder="Seleccionar colección"
-            style={{ width: '100%' }}
-            value={saveCollId}
-            onChange={setSaveCollId}
-            options={collections.map(c => ({ value: c.id, label: c.name }))}
-          />
+          <>
+            <div style={{ fontSize: 12, color: '#888', marginBottom: 4 }}>Colección</div>
+            <Select
+              placeholder="Seleccionar colección"
+              style={{ width: '100%' }}
+              value={saveCollId}
+              onChange={v => { setSaveCollId(v); setSaveFolderId(undefined); }}
+              options={collections.map(c => ({ value: c.id, label: c.name }))}
+            />
+            <div style={{ fontSize: 12, color: '#888', margin: '10px 0 4px' }}>Carpeta</div>
+            <Select
+              placeholder="Carpeta (opcional)"
+              style={{ width: '100%' }}
+              value={saveFolderId || '__root__'}
+              onChange={v => setSaveFolderId(v === '__root__' ? undefined : v)}
+              options={saveFolderOptions()}
+            />
+          </>
         )}
       </Modal>
     </div>

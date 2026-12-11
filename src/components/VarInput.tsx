@@ -140,7 +140,7 @@ export default function VarInput({ value = '', onChange, collectionId, style, on
         onFocus={e => { setFocused(true); syncCursor(e); onFocus?.(e); }}
         onPressEnter={e => { if (!show) onPressEnter?.(e); }}
         onBlur={e => { setFocused(false); setOpen(false); onBlur?.(e); }}
-        style={{ width: '100%' }}
+        style={{ width: '100%', height: '100%' }}
       />
       {show && (
         <div style={popoverStyle}>
