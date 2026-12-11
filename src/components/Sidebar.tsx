@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Tabs, Button, Input, Tree, List, Tag, Modal, Space, message, Dropdown, Progress, Spin } from 'antd';
-import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Trash2, CheckCircle, MoreHorizontal, Search, ArrowUpDown } from 'lucide-react';
+import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Upload, Trash2, CheckCircle, MoreHorizontal, Search, ArrowUpDown } from 'lucide-react';
 import { useCollections } from '../stores/collections';
 import { importPostmanCollection, importHoppscotchCollection, isHoppscotchCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
 import { useEnvironments } from '../stores/environments';
@@ -83,11 +83,30 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       return next;
     });
   };
+  const renameRequestNode = (r: any) => {
+    const n = prompt('Nuevo nombre', r.name);
+    if (n && n !== r.name) {
+      useCollections.getState().updateRequest(r.id, { name: n });
+      const ts = useTabs.getState();
+      ts.tabs.filter(t => t.requestId === r.id).forEach(t => ts.updateTab(t.id, { request: { ...t.request, name: n } }));
+    }
+  };
   const reqTitle = (r: any) => (
-    <span
-      title="Doble clic para renombrar"
-      onDoubleClick={(e) => { e.stopPropagation(); const n = prompt('Nuevo nombre', r.name); if (n && n !== r.name) { useCollections.getState().updateRequest(r.id, { name: n }); const ts = useTabs.getState(); ts.tabs.filter(t => t.requestId === r.id).forEach(t => ts.updateTab(t.id, { request: { ...t.request, name: n } })); } }}
-    ><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>
+    <Dropdown
+      trigger={['contextMenu']}
+      menu={{ items: [
+        { key: 'open', icon: <Send size={13} />, label: 'Abrir', onClick: () => openSaved(r.id, r) },
+        { key: 'rename', icon: <Pencil size={13} />, label: 'Renombrar', onClick: () => renameRequestNode(r) },
+        { key: 'duplicate', icon: <Copy size={13} />, label: 'Duplicar', onClick: async () => { const c = await useCollections.getState().duplicateRequest(r.id); if (c) { message.success('Duplicada'); openSaved(c.id, c); } } },
+        { type: 'divider' as const },
+        { key: 'delete', icon: <Trash2 size={13} />, label: 'Eliminar', danger: true, onClick: async () => { await useCollections.getState().deleteRequest(r.id); const ts = useTabs.getState(); ts.tabs.filter(t => t.requestId === r.id).forEach(t => ts.close(t.id)); message.success('Eliminada'); } },
+      ] }}
+    >
+      <span
+        title="Clic derecho: opciones · Doble clic: renombrar"
+        onDoubleClick={(e) => { e.stopPropagation(); renameRequestNode(r); }}
+      ><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>
+    </Dropdown>
   );
   const importing = useCollections(s => s.importing);
   const folders = useCollections(s => s.folders);
@@ -318,9 +337,9 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
               label: 'Colecciones',
               children: (
                 <div>
-                  <Space style={{ marginBottom: 8 }} wrap>
-                    {!isViewer && <Button size="small" icon={<Plus size={14} />} onClick={() => setCollModal(true)}>Nueva colección</Button>}
-                    <Button size="small" onClick={async () => {
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                    {!isViewer && <Button type="primary" icon={<Plus size={15} />} onClick={() => setCollModal(true)} style={{ flex: 1, height: 36, fontWeight: 600 }}>Nueva colección</Button>}
+                    <Button onClick={async () => {
                       const p = await window.api.dialog.openFile({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
                       if (p && p[0]) {
                         try {
@@ -334,17 +353,24 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                           message.success('Importado');
                         } catch (e: any) { console.error(e); message.error('Import failed: ' + e.message); }
                       }
-                    }}><Send size={12} color="#ff6c37" style={{ verticalAlign: 'middle', marginRight: 4 }} />Importar colección</Button>
-                    <Button size="small" onClick={() => setRunnerState(true)}>Runner</Button>
-                    <Button size="small" onClick={() => setWsState(true)}>WebSocket</Button>
-                    <Button size="small" onClick={async () => {
-                      const coll = allCollections[0];
-                      if (!coll) { message.warning('No collection'); return; }
-                      const json = exportPostmanCollection(coll, allFolders, allRequests);
-                      const fp = await window.api.dialog.saveFile({ defaultPath: coll.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-                      if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
-                    }}>Export</Button>
-                  </Space>
+                    }} style={{ flex: 1, height: 36, fontWeight: 600, color: '#e8590c', borderColor: '#e8590c', background: 'transparent' }}><Send size={13} color="#e8590c" style={{ verticalAlign: 'middle', marginRight: 4 }} />Importar colección</Button>
+                    <Dropdown
+                      menu={{ items: [
+                        { key: 'runner', label: 'Runner', onClick: () => setRunnerState(true) },
+                        { key: 'websocket', label: 'WebSocket', onClick: () => setWsState(true) },
+                        { key: 'export', label: 'Exportar', onClick: async () => {
+                          const coll = allCollections[0];
+                          if (!coll) { message.warning('No hay colecciones para exportar'); return; }
+                          const json = exportPostmanCollection(coll, allFolders, allRequests);
+                          const fp = await window.api.dialog.saveFile({ defaultPath: coll.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+                          if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
+                        } },
+                      ] }}
+                      trigger={['click']}
+                    >
+                      <Button size="small" icon={<MoreHorizontal size={14} />} title="Más opciones" style={{ height: 36 }} />
+                    </Dropdown>
+                  </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '2px 0 6px' }}>
                     <GlobalSearch style={{ flex: 1, minWidth: 0, width: 'auto' }} />
                     <Button
@@ -392,42 +418,49 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
               label: 'Entornos',
               children: (
                 <div>
-                  <Space style={{ marginBottom: 8 }} wrap>
-                    {!isViewer && <Button size="small" icon={<Plus size={14} />} onClick={() => { const n = prompt('Nombre del entorno'); if (n) addEnv(n); }}>Nuevo</Button>}
-                    <Button size="small" onClick={() => setGlobalsOpen(true)}>Globales</Button>
-                    <Button size="small" onClick={async () => {
-                      const json = exportPostmanEnvironment({ id: 'globals', name: 'Globales', variables: globals }, true);
-                      const fp = await window.api.dialog.saveFile({ defaultPath: 'globals.postman_globals.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
-                      if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exported globals'); }
-                    }}>Exportar globales</Button>
-                    <Button size="small" onClick={async () => {
-                      const p = await window.api.dialog.openFile({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
-                      if (p && p[0]) {
-                        const text = await window.api.file.read(p[0]);
-                        try {
-                          const json = JSON.parse(text || '');
-                          const list = Array.isArray(json) ? json : Array.isArray(json?.environments) ? json.environments : [json];
-                          let count = 0;
-                          let firstEnvId: string | null = null;
-                          for (const j of list) {
-                            const { type, env } = importPostmanEnvironment(j);
-                            if (type === 'globals') {
-                              await useEnvironments.getState().setGlobals(env.variables);
-                            } else {
-                              const created = await addEnv(env.name);
-                              await updateEnvVars(created.id, env.variables);
-                              if (!firstEnvId) firstEnvId = created.id;
-                              console.log('Imported', env.name, env.variables.length, 'vars', env.variables);
-                            }
-                            count++;
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+                    {!isViewer && <Button type="primary" icon={<Plus size={15} />} onClick={() => { const n = prompt('Nombre del entorno'); if (n) addEnv(n); }} style={{ flex: 1, height: 36, fontWeight: 600 }}>Nuevo entorno</Button>}
+                    <Dropdown
+                      menu={{ items: [
+                        { key: 'globals', icon: <Variable size={14} />, label: 'Globales', onClick: () => setGlobalsOpen(true) },
+                        { key: 'exportGlobals', icon: <Download size={14} />, label: 'Exportar globales', onClick: async () => {
+                          const json = exportPostmanEnvironment({ id: 'globals', name: 'Globales', variables: globals }, true);
+                          const fp = await window.api.dialog.saveFile({ defaultPath: 'globals.postman_globals.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+                          if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
+                        } },
+                        { type: 'divider' as const },
+                        { key: 'import', icon: <Upload size={14} />, label: 'Importar entornos', onClick: async () => {
+                          const p = await window.api.dialog.openFile({ filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] });
+                          if (p && p[0]) {
+                            const text = await window.api.file.read(p[0]);
+                            try {
+                              const json = JSON.parse(text || '');
+                              const list = Array.isArray(json) ? json : Array.isArray(json?.environments) ? json.environments : [json];
+                              let count = 0;
+                              let firstEnvId: string | null = null;
+                              for (const j of list) {
+                                const { type, env } = importPostmanEnvironment(j);
+                                if (type === 'globals') {
+                                  await useEnvironments.getState().setGlobals(env.variables);
+                                } else {
+                                  const created = await addEnv(env.name);
+                                  await updateEnvVars(created.id, env.variables);
+                                  if (!firstEnvId) firstEnvId = created.id;
+                                }
+                                count++;
+                              }
+                              if (firstEnvId) setEditingEnv(firstEnvId);
+                              message.success(`Importados ${count} entorno(s)`);
+                            } catch (e: any) { console.error(e); message.error('Error al importar: ' + e.message); }
                           }
-                          if (firstEnvId) setEditingEnv(firstEnvId);
-                          message.success(`Imported ${count} environment(s)`);
-                        } catch (e: any) { console.error(e); message.error('Import failed: ' + e.message); }
-                      }
-                    }}>Import</Button>
-                  </Space>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        } },
+                      ] }}
+                      trigger={['click']}
+                    >
+                      <Button size="small" icon={<MoreHorizontal size={14} />} title="Más opciones" style={{ height: 36 }} />
+                    </Dropdown>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {environments.map(e => {
                       const isActive = e.id === activeEnvId;
                       const menuItems = [
@@ -441,16 +474,23 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                       ];
                       return (
                         <Dropdown key={e.id} menu={{ items: menuItems }} trigger={['contextMenu']}>
-                          <div onDoubleClick={() => setEditingEnv(e.id)} style={{
-                            display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 6,
-                            background: isActive ? 'rgba(255,108,55,0.12)' : 'transparent',
-                            border: `1px solid ${isActive ? 'rgba(255,108,55,0.4)' : 'transparent'}`,
-                            cursor: 'context-menu',
-                          }}>
-                            <Variable size={14} style={{ color: isActive ? '#ff6c37' : '#8c8c8c' }} />
+                          <div
+                            onDoubleClick={() => setEditingEnv(e.id)}
+                            onMouseEnter={ev => { if (!isActive) ev.currentTarget.style.background = 'rgba(128,128,128,0.08)'; }}
+                            onMouseLeave={ev => { if (!isActive) ev.currentTarget.style.background = 'transparent'; }}
+                            style={{
+                              display: 'flex', alignItems: 'center', gap: 10, padding: '7px 10px', borderRadius: 8,
+                              background: isActive ? 'rgba(82,196,26,0.10)' : 'transparent',
+                              border: `1px solid ${isActive ? 'rgba(82,196,26,0.45)' : 'transparent'}`,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <span style={{ width: 28, height: 28, borderRadius: 8, background: isActive ? 'rgba(82,196,26,0.18)' : 'rgba(128,128,128,0.12)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <Variable size={15} style={{ color: isActive ? '#52c41a' : '#8c8c8c' }} />
+                            </span>
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontSize: 12, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.name}</div>
-                              <div style={{ fontSize: 10, color: '#888' }}>{(e.variables || []).length} variables{isActive ? ' · Active' : ''}</div>
+                              <div style={{ fontSize: 14, fontWeight: isActive ? 600 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.name}</div>
+                              <div style={{ fontSize: 12, color: '#888' }}>{(e.variables || []).length} variables{isActive ? ' · Activo' : ''}</div>
                             </div>
                             <Dropdown menu={{ items: menuItems }} trigger={['click']}>
                               <Button size="small" type="text" icon={<MoreHorizontal size={14} />} />

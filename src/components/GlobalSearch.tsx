@@ -62,8 +62,9 @@ export default function GlobalSearch({ style }: { style?: CSSProperties }) {
   return (
     <div style={{ position: 'relative', width: 260, ...style }}>
       <Input
-        size="small"
-        prefix={<Search size={14} />}
+        style={{ height: 36 }}
+        styles={{ input: { fontSize: 14 } }}
+        prefix={<Search size={15} />}
         placeholder="Buscar colecciones, peticiones, entornos..."
         allowClear
         value={q}

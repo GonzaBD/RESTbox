@@ -227,7 +227,7 @@ export function exportPostmanEnvironment(env: any, isGlobals = false): any {
 }
 
 function shellSplit(input: string): string[] {
-  const s = input.replace(/\\\r?\n/g, ' ');
+  const s = input.replace(/`\r?\n/g, ' ').replace(/\^\r?\n/g, ' ').replace(/\\\r?\n/g, ' ');
   const out: string[] = [];
   let cur = '';
   let has = false;
@@ -290,43 +290,77 @@ export function stripJsonComments(src: string): string {
 
 export function parseCurl(curl: string): Partial<ApiRequest> {
   const t = shellSplit(curl.trim());
-  if (t[0] === 'curl') t.shift();
+  if (t[0] === 'curl' || t[0] === 'curl.exe' || t[0] === '$') t.shift();
   const r: any = { method: '', url: '', params: [], headers: [], auth: { type: 'none' }, body: { type: 'none' }, config: { timeout: 30000, followRedirects: false } };
   const datas: string[] = [];
   const forms: string[] = [];
   const multi: string[] = [];
+  const addHeader = (h: string) => {
+    const idx = h.indexOf(':');
+    if (idx === -1) {
+      if (h.trim()) r.headers.push({ id: uid(), key: h.trim(), value: '', enabled: true });
+      return;
+    }
+    const key = h.slice(0, idx).trim();
+    const value = h.slice(idx + 1).trim();
+    if (!key) return;
+    if (key.toLowerCase() === 'authorization' && /^bearer\s+/i.test(value)) r.auth = { type: 'bearer', token: value.replace(/^bearer\s+/i, '').trim() };
+    else if (key.toLowerCase() === 'authorization' && /^basic\s+/i.test(value)) {
+      try {
+        const dec = atob(value.replace(/^basic\s+/i, '').trim());
+        const [u, ...rest] = dec.split(':');
+        r.auth = { type: 'basic', username: u, password: rest.join(':') };
+      } catch { r.headers.push({ id: uid(), key, value, enabled: true }); }
+    }
+    else r.headers.push({ id: uid(), key, value, enabled: true });
+  };
+  const addUser = (v: string) => {
+    const [u, ...rest] = v.split(':');
+    r.auth = { type: 'basic', username: u, password: rest.join(':') };
+  };
   for (let i = 0; i < t.length; i++) {
     const a = t[i];
     const next = () => t[++i] ?? '';
-    if (a === '-X' || a === '--request') r.method = next().toUpperCase();
-    else if (a === '-H' || a === '--header') {
-      const h = next();
-      const idx = h.indexOf(':');
-      if (idx > 0) {
-        const key = h.slice(0, idx).trim();
-        const value = h.slice(idx + 1).trim();
-        if (key.toLowerCase() === 'authorization' && /^bearer /i.test(value)) r.auth = { type: 'bearer', token: value.slice(7).trim() };
-        else r.headers.push({ id: uid(), key, value, enabled: true });
-      }
+    const eq = a.startsWith('--') ? a.indexOf('=') : -1;
+    const flag = eq > 0 ? a.slice(0, eq) : a;
+    const inline = eq > 0 ? a.slice(eq + 1) : null;
+    const val = () => inline ?? next();
+    if (flag === '-X' || flag === '--request') r.method = val().toUpperCase();
+    else if (flag === '-H' || flag === '--header') addHeader(val());
+    else if (['-d', '--data', '--data-raw', '--data-binary', '--data-ascii', '--json'].includes(flag)) datas.push(val());
+    else if (flag === '--data-urlencode') forms.push(val());
+    else if (flag === '-F' || flag === '--form' || flag === '--form-string') multi.push(val());
+    else if (flag === '-u' || flag === '--user') addUser(val());
+    else if (flag === '-L' || flag === '--location') r.config.followRedirects = true;
+    else if (flag === '--url') r.url = val();
+    else if (a.length > 2 && a[0] === '-' && !a.startsWith('--')) {
+      const rest = a.slice(2).replace(/^=/, '');
+      if (a[1] === 'H') addHeader(rest);
+      else if (a[1] === 'd') datas.push(rest);
+      else if (a[1] === 'X') r.method = rest.toUpperCase();
+      else if (a[1] === 'F') multi.push(rest);
+      else if (a[1] === 'u') addUser(rest);
     }
-    else if (['-d', '--data', '--data-raw', '--data-binary', '--data-ascii'].includes(a)) datas.push(next());
-    else if (a === '--data-urlencode') forms.push(next());
-    else if (a === '-F' || a === '--form') multi.push(next());
-    else if (a === '-u' || a === '--user') {
-      const [u, ...rest] = next().split(':');
-      r.auth = { type: 'basic', username: u, password: rest.join(':') };
-    }
-    else if (a === '-L' || a === '--location') r.config.followRedirects = true;
-    else if (a === '--url') r.url = next();
     else if (!r.url && a.includes('://')) r.url = a;
+  }
+  // query string -> params tab
+  if (r.url && r.url.includes('?')) {
+    const qIdx = r.url.indexOf('?');
+    const qs = r.url.slice(qIdx + 1).split('#')[0];
+    const dec = (x: string) => { try { return decodeURIComponent(x.replace(/\+/g, ' ')); } catch { return x; } };
+    r.params = qs.split('&').filter(Boolean).map((pair: string) => {
+      const e = pair.indexOf('=');
+      return { id: uid(), key: dec(e >= 0 ? pair.slice(0, e) : pair), value: e >= 0 ? dec(pair.slice(e + 1)) : '', enabled: true };
+    });
+    r.url = r.url.slice(0, qIdx);
   }
   const ct = (r.headers.find((h: any) => h.key.toLowerCase() === 'content-type')?.value || '').toLowerCase();
   if (multi.length) {
     r.body = { type: 'multipart', multipart: multi.map(x => {
       const eq = x.indexOf('=');
-      const v = x.slice(eq + 1);
+      const v = eq >= 0 ? x.slice(eq + 1) : '';
       const isFile = v.startsWith('@');
-      return { id: uid(), key: x.slice(0, eq), value: isFile ? v.slice(1) : v, enabled: true, type: isFile ? 'file' : 'text' };
+      return { id: uid(), key: eq >= 0 ? x.slice(0, eq) : x, value: isFile ? v.slice(1) : v, enabled: true, type: isFile ? 'file' : 'text' };
     }) };
   } else if (forms.length || ct.includes('x-www-form-urlencoded')) {
     const pairs = [...forms, ...datas.flatMap(d => d.split('&'))].filter(Boolean);

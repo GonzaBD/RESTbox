@@ -3,7 +3,7 @@ import { Modal, Input, Select, Button, Space, message, List, Tag, Popconfirm, Di
 import { useAuth } from '../stores/auth';
 import { remoteApi } from '../services/remoteApi';
 
-export default function OrgManagement({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function OrgManagement({ open, onClose, embedded }: { open: boolean; onClose: () => void; embedded?: boolean }) {
   const auth = useAuth();
   const [orgs, setOrgs] = useState<any[]>(auth.organizations);
   const [members, setMembers] = useState<any[]>([]);
@@ -81,8 +81,8 @@ export default function OrgManagement({ open, onClose }: { open: boolean; onClos
     } catch (e: any) { message.error(e.message); }
   };
 
-  return (
-    <Modal title="Gestión de organizaciones" open={open} onCancel={onClose} footer={null} width={900}>
+  const content = (
+    <>
       {!auth.remote && (
         <div style={{ color: '#faad14', marginBottom: 12 }}>
           Iniciá sesión con una cuenta del servidor para gestionar organizaciones.
@@ -147,6 +147,7 @@ export default function OrgManagement({ open, onClose }: { open: boolean; onClos
           </div>
         )}
       </div>
-    </Modal>
+    </>
   );
+  return embedded ? content : (<Modal title="Gestión de organizaciones" open={open} onCancel={onClose} footer={null} width={900}>{content}</Modal>);
 }

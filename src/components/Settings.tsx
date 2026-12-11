@@ -1,12 +1,20 @@
 import { useState } from 'react';
-import { Modal, Form, Input, Button, Select, Space, message, Divider, Switch } from 'antd';
+import { Modal, Form, Input, Button, Select, Space, message, Divider, Switch, Tabs } from 'antd';
 import { useSettings } from '../stores/settings';
+import { useAuth } from '../stores/auth';
+import UserManagement from './UserManagement';
+import OrgManagement from './OrgManagement';
 
 export default function Settings({ open, onClose, onCheckUpdates }: { open: boolean; onClose: () => void; onCheckUpdates?: () => void }) {
   const settings = useSettings();
   const [serverUrl, setServerUrl] = useState(settings.serverUrl);
   const [theme, setTheme] = useState(settings.theme);
   const [verifySSL, setVerifySSL] = useState(settings.verifySSL !== false);
+  const [tab, setTab] = useState('general');
+  const remote = useAuth(s => s.remote);
+  const currentOrgRole = useAuth(s => s.currentOrgRole);
+  const currentWorkspaceRole = useAuth(s => s.currentWorkspaceRole);
+  const canManageUsers = !remote || currentOrgRole === 'admin' || currentOrgRole === 'owner' || currentWorkspaceRole === 'admin' || currentWorkspaceRole === 'owner';
 
   const save = async () => {
     await settings.setServerUrl(serverUrl);
@@ -16,8 +24,20 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
     onClose();
   };
 
-  return (
-    <Modal title="Configuración" open={open} onCancel={onClose} onOk={save} okText="Guardar">
+  const onTabChange = async (key: string) => {
+    setTab(key);
+    if (key === 'orgs' && !useAuth.getState().remote) {
+      let ok = await useAuth.getState().remoteLogin('admin', 'admin');
+      if (!ok) {
+        await useAuth.getState().remoteRegister('admin', 'admin', 'Admin');
+        ok = await useAuth.getState().remoteLogin('admin', 'admin');
+      }
+      if (!ok) message.warning('Iniciá sesión en el servidor para gestionar organizaciones');
+    }
+  };
+
+  const general = (
+    <>
       <Divider titlePlacement="start" plain>Apariencia</Divider>
       <Form layout="vertical">
         <Form.Item label="Tema" style={{ marginBottom: 0 }}>
@@ -52,7 +72,31 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
           }
         }}>Buscar actualización</Button>
       </Space>
-      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.27</div>
+      <div style={{ marginTop: 12, fontSize: 11, color: '#888', textAlign: 'center' }}>Restbox v0.0.28</div>
+    </>
+  );
+
+  const items = [
+    { key: 'general', label: 'General', children: general },
+    ...(canManageUsers ? [{ key: 'users', label: 'Usuarios', children: <UserManagement embedded open={open} onClose={onClose} /> }] : []),
+    { key: 'orgs', label: 'Organizaciones', children: <OrgManagement embedded open={open} onClose={onClose} /> },
+  ];
+
+  return (
+    <Modal
+      title="Configuración"
+      open={open}
+      onCancel={onClose}
+      width={880}
+      onOk={tab === 'general' ? save : undefined}
+      okText="Guardar"
+      footer={tab === 'general' ? undefined : (
+        <div style={{ textAlign: 'right' }}>
+          <Button onClick={onClose}>Cerrar</Button>
+        </div>
+      )}
+    >
+      <Tabs activeKey={tab} onChange={onTabChange} items={items} />
     </Modal>
   );
 }

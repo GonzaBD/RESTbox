@@ -1,9 +1,10 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useState, useRef } from 'react';
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels';
-import { Tabs, Button, Modal, Input } from 'antd';
-import { Plus, X, Box } from 'lucide-react';
+import { Tabs, Modal, Dropdown, message } from 'antd';
+import { X, Box, Pencil, Copy, Trash2 } from 'lucide-react';
 import { useTabs } from '../stores/tabs';
 import { useCollections } from '../stores/collections';
+import { uid } from '../utils/id';
 import RequestEditor from './RequestEditor';
 import ResponseViewer from './ResponseViewer';
 
@@ -26,21 +27,24 @@ export default function MainPane() {
   const confirmClose = useTabs(s => s.confirmClose);
   const cancelClose = useTabs(s => s.cancelClose);
   const updateTab = useTabs(s => s.updateTab);
-  const openNew = useTabs(s => s.openNew);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const renameRef = useRef<HTMLInputElement | null>(null);
+  const renameCancelRef = useRef(false);
+  const renameStartedRef = useRef(0);
 
   const pendingTab = tabs.find(t => t.id === pendingCloseId);
 
-  const startRename = (tabId: string, name: string) => {
+  const startRename = (tabId: string) => {
+    renameCancelRef.current = false;
+    renameStartedRef.current = Date.now();
     setEditingId(tabId);
-    setDraft(name);
   };
 
   const commitRename = (tabId: string) => {
     const t = tabs.find(x => x.id === tabId);
-    const name = draft.trim();
+    const name = (renameRef.current?.value ?? '').trim();
     setEditingId(null);
+    if (renameCancelRef.current) return;
     if (!t || !name || name === t.request.name) return;
     if (t.requestId) {
       useCollections.getState().updateRequest(t.requestId, { name }).catch(() => {});
@@ -50,34 +54,66 @@ export default function MainPane() {
     }
   };
 
-  const onDraftKey = (e: KeyboardEvent<HTMLInputElement>, tabId: string) => {
-    if (e.key === 'Enter') commitRename(tabId);
-    if (e.key === 'Escape') setEditingId(null);
-    e.stopPropagation();
+  const duplicateTab = async (t: any) => {
+    if (t.requestId) {
+      const c = await useCollections.getState().duplicateRequest(t.requestId);
+      if (c) { message.success('Duplicada'); useTabs.getState().openSaved(c.id, c); }
+    } else {
+      const copy = { ...JSON.parse(JSON.stringify(t.request)), id: uid(), name: t.request.name + ' copia' };
+      useTabs.getState().openNew(copy);
+    }
+  };
+
+  const deleteSavedTab = async (t: any) => {
+    if (!t.requestId) return;
+    await useCollections.getState().deleteRequest(t.requestId);
+    useTabs.getState().close(t.id);
+    message.success('Eliminada');
+  };
+
+  const tabMenuItems = (t: any) => {
+    const items: any[] = [
+      { key: 'rename', icon: <Pencil size={13} />, label: 'Renombrar', onClick: () => startRename(t.id) },
+      { key: 'duplicate', icon: <Copy size={13} />, label: 'Duplicar', onClick: () => duplicateTab(t) },
+      { type: 'divider' },
+      { key: 'close', icon: <X size={13} />, label: 'Cerrar pestaña', onClick: () => requestClose(t.id) },
+    ];
+    if (t.requestId) items.push({ key: 'delete', icon: <Trash2 size={13} />, label: 'Eliminar petición', danger: true, onClick: () => deleteSavedTab(t) });
+    return items;
   };
 
   const tabItems = tabs.map(t => ({
     key: t.id,
     label: (
-      <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+      <Dropdown menu={{ items: tabMenuItems(t) }} trigger={['contextMenu']}>
+      <span
+        style={{ display: 'flex', alignItems: 'center', gap: 7 }}
+        title="Doble clic para renombrar"
+        onDoubleClick={e => { e.stopPropagation(); startRename(t.id); }}
+      >
         <span style={{ color: methodColor(t.request.method), background: methodColor(t.request.method) + '22', border: `1px solid ${methodColor(t.request.method)}44`, fontWeight: 700, fontSize: 10, padding: '1px 6px', borderRadius: 6, letterSpacing: 0.3, lineHeight: '14px' }}>{t.request.method}</span>
         {editingId === t.id ? (
-          <Input
-            size="small"
+          <input
+            ref={renameRef}
+            defaultValue={t.request.name}
             autoFocus
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
+            onFocus={e => e.currentTarget.select()}
             onClick={e => e.stopPropagation()}
-            onBlur={() => commitRename(t.id)}
-            onKeyDown={e => onDraftKey(e, t.id)}
-            style={{ width: 140 }}
+            onMouseDown={e => e.stopPropagation()}
+            onDoubleClick={e => e.stopPropagation()}
+            onBlur={() => {
+              if (Date.now() - renameStartedRef.current < 150) { renameRef.current?.focus(); return; }
+              commitRename(t.id);
+            }}
+            onKeyDown={e => {
+              e.stopPropagation();
+              if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+              if (e.key === 'Escape') { renameCancelRef.current = true; (e.target as HTMLInputElement).blur(); }
+            }}
+            style={{ width: 150, fontSize: 12, padding: '2px 6px', borderRadius: 4, border: '1px solid #1677ff', outline: 'none', background: 'transparent', color: 'inherit' }}
           />
         ) : (
-          <span
-            className="restbox-tab-name"
-            title="Doble clic para renombrar"
-            onDoubleClick={e => { e.stopPropagation(); startRename(t.id, t.request.name); }}
-          >{t.request.name}</span>
+          <span className="restbox-tab-name">{t.request.name}</span>
         )}
         {t.dirty && <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#faad14', display: 'inline-block', flexShrink: 0 }} />}
         <span
@@ -89,6 +125,7 @@ export default function MainPane() {
           <X size={12} />
         </span>
       </span>
+      </Dropdown>
     ),
   }));
 
@@ -104,7 +141,6 @@ export default function MainPane() {
           items={tabItems}
           type="card"
           size="small"
-          tabBarExtraContent={{ right: <Button icon={<Plus size={13} />} size="small" onClick={() => openNew()} style={{ margin: '0 2px 0 10px', padding: '4px 12px', borderRadius: 8, fontWeight: 500, boxShadow: 'none' }}>Nueva petición</Button> }}
         />
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>

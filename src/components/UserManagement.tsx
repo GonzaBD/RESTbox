@@ -3,7 +3,7 @@ import { Modal, Table, Button, Input, Select, Space, Tag, message, Form } from '
 import { useAuth } from '../stores/auth';
 import type { User } from '../types/models';
 
-export default function UserManagement({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function UserManagement({ open, onClose, embedded }: { open: boolean; onClose: () => void; embedded?: boolean }) {
   const users = useAuth(s => s.users);
   const currentUser = useAuth(s => s.currentUser);
   const register = useAuth(s => s.register);
@@ -38,8 +38,8 @@ export default function UserManagement({ open, onClose }: { open: boolean; onClo
     )},
   ];
 
-  return (
-    <Modal title="Gestión de usuarios" open={open} onCancel={onClose} width={700} footer={null}>
+  const content = (
+    <>
       <Button type="primary" onClick={() => setCreating(!creating)} style={{ marginBottom: 12 }}>{creating ? 'Cancelar' : 'Nuevo usuario'}</Button>
       {creating && (
         <Form form={form} layout="vertical" onFinish={handleCreate} style={{ marginBottom: 12 }}>
@@ -51,6 +51,7 @@ export default function UserManagement({ open, onClose }: { open: boolean; onClo
         </Form>
       )}
       <Table size="small" locale={{ emptyText: 'Sin usuarios registrados' }} dataSource={users} columns={columns} rowKey="id" pagination={false} />
-    </Modal>
+    </>
   );
+  return embedded ? content : (<Modal title="Gestión de usuarios" open={open} onCancel={onClose} width={700} footer={null}>{content}</Modal>);
 }

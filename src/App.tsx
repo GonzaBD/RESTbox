@@ -6,7 +6,6 @@ import {
   Select,
   Button,
   Tooltip,
-  Typography,
   Dropdown,
   message,
   Modal,
@@ -15,13 +14,16 @@ import {
 } from "antd";
 import {
   Settings as SettingsIcon,
-  Users,
   Building2,
   User,
   LogOut,
   Download,
   RefreshCw,
   PanelLeft,
+  Plus,
+  Box,
+  FolderOpen,
+  Variable,
 } from "lucide-react";
 import {
   Panel,
@@ -38,8 +40,6 @@ import { io } from "socket.io-client";
 import Sidebar from "./components/Sidebar";
 import MainPane from "./components/MainPane";
 import Login from "./components/Login";
-import UserManagement from "./components/UserManagement";
-import OrgManagement from "./components/OrgManagement";
 import CommandPalette from "./components/CommandPalette";
 import Settings from "./components/Settings";
 
@@ -81,8 +81,6 @@ export default function App() {
   const workspaces = useAuth((s) => s.workspaces);
   const currentOrgId = useAuth((s) => s.currentOrgId);
   const currentWorkspaceId = useAuth((s) => s.currentWorkspaceId);
-  const currentOrgRole = useAuth((s) => s.currentOrgRole);
-  const currentWorkspaceRole = useAuth((s) => s.currentWorkspaceRole);
   const setOrg = useAuth((s) => s.setOrg);
   const setWorkspace = useAuth((s) => s.setWorkspace);
   const loadAuth = useAuth((s) => s.load);
@@ -98,8 +96,6 @@ export default function App() {
   const environments = useEnvironments((s) => s.environments);
   const activeEnvId = useEnvironments((s) => s.activeId);
   const setActiveEnv = useEnvironments((s) => s.setActive);
-  const [umOpen, setUmOpen] = useState(false);
-  const [orgOpen, setOrgOpen] = useState(false);
   const [cpOpen, setCpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const serverUrl = useSettings((s) => s.serverUrl);
@@ -258,8 +254,8 @@ export default function App() {
       label: "Abrir cliente WebSocket",
       run: () => setWsOpen(true),
     },
-    { id: "users", label: "Gestión de usuarios", run: () => setUmOpen(true) },
-    { id: "orgs", label: "Gestión de organizaciones", run: () => setOrgOpen(true) },
+    { id: "users", label: "Gestión de usuarios", run: () => setSettingsOpen(true) },
+    { id: "orgs", label: "Gestión de organizaciones", run: () => setSettingsOpen(true) },
   ];
 
   const checkUpdatesManual = () => {
@@ -325,87 +321,63 @@ export default function App() {
         {/* Header */}
         <Layout.Header
           style={{
-            height: 40,
-            lineHeight: "40px",
-            padding: "0 12px",
-            background: isDark ? "#252526" : "#ffffff",
+            height: 52,
+            lineHeight: "52px",
+            padding: "0 16px",
+            background: isDark ? "linear-gradient(180deg,#262628,#212123)" : "#ffffff",
             borderBottom: `1px solid ${isDark ? "#3c3c3c" : "#e0e0e0"}`,
             display: "flex",
             alignItems: "center",
-            gap: 8,
+            gap: 10,
           }}
         >
           <Tooltip title="Mostrar / ocultar barra lateral">
             <Button size="small" icon={<PanelLeft size={14} />} onClick={() => window.dispatchEvent(new Event("restbox:toggle-sidebar"))} style={{ marginRight: 8 }} />
           </Tooltip>
-          <Typography.Text
-            strong
-            style={{ color: isDark ? "#fff" : "#000", marginRight: 8 }}
-          >
-            RESTbox
-          </Typography.Text>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9, marginRight: 2 }}>
+            <span style={{ width: 30, height: 30, borderRadius: 8, background: 'linear-gradient(135deg,#3b82f6,#8b5cf6)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Box size={17} color="#fff" />
+            </span>
+            <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: 0.2, color: isDark ? '#fff' : '#0f172a', lineHeight: 1 }}>RESTbox</span>
+          </span>
+          <Button type="primary" icon={<Plus size={14} />} onClick={() => openNew()} title="Nueva petición (Ctrl+N)" style={{ height: 34, padding: '4px 14px', borderRadius: 8, fontWeight: 600, marginLeft: 4 }}>Nueva petición</Button>
           <div style={{ flex: 1 }} />
-          <Select
-            size="small"
-            value={activeEnvId || undefined}
-            onChange={setActiveEnv}
-            placeholder="Entorno"
-            style={{ width: 160 }}
-            options={environments.map((e) => ({ value: e.id, label: e.name }))}
-            allowClear
-          />
           {remote && (
             <>
               <Select
-                size="small"
                 value={currentOrgId || undefined}
                 onChange={setOrg}
-                placeholder="Organization"
-                style={{ width: 160 }}
+                placeholder="Organización"
+                prefix={<Building2 size={14} color="#1677ff" />}
+                style={{ width: 172 }}
                 options={organizations.map((o: any) => ({
                   value: o.id,
                   label: o.name,
                 }))}
               />
               <Select
-                size="small"
                 value={currentWorkspaceId || undefined}
                 onChange={setWorkspace}
-                placeholder="Workspace"
-                style={{ width: 160 }}
+                placeholder="Espacio de trabajo"
+                prefix={<FolderOpen size={14} color="#fa8c16" />}
+                style={{ width: 184 }}
                 options={workspaces.map((w: any) => ({
                   value: w.id,
                   label: w.name,
                 }))}
               />
+              <span style={{ width: 1, height: 22, background: isDark ? '#3c3c3c' : '#e0e0e0', margin: '0 2px' }} />
             </>
           )}
-          <Tooltip title="Organizaciones">
-            <Button
-              size="small"
-              icon={<Building2 size={14} />}
-              onClick={async () => {
-                if (!remote) {
-                  let ok = await useAuth.getState().remoteLogin('admin', 'admin');
-                  if (!ok) {
-                    await useAuth.getState().remoteRegister('admin', 'admin', 'Admin');
-                    ok = await useAuth.getState().remoteLogin('admin', 'admin');
-                  }
-                  if (!ok) { message.warning('Iniciá sesión en el servidor para gestionar organizaciones'); return; }
-                }
-                setOrgOpen(true);
-              }}
-            />
-          </Tooltip>
-          {(!remote || currentOrgRole === 'admin' || currentOrgRole === 'owner' || currentWorkspaceRole === 'admin' || currentWorkspaceRole === 'owner') && (
-            <Tooltip title="Usuarios">
-              <Button
-                size="small"
-                icon={<Users size={14} />}
-                onClick={() => setUmOpen(true)}
-              />
-            </Tooltip>
-          )}
+          <Select
+            value={activeEnvId || undefined}
+            onChange={setActiveEnv}
+            placeholder="Entorno"
+            prefix={<Variable size={14} color="#52c41a" />}
+            style={{ width: 172 }}
+            options={environments.map((e) => ({ value: e.id, label: e.name }))}
+            allowClear
+          />
           <Button
             size="small"
             icon={<SettingsIcon size={14} />}
@@ -498,14 +470,12 @@ export default function App() {
           </PanelGroup>
         </Layout>
       </Layout>
-      <UserManagement open={umOpen} onClose={() => setUmOpen(false)} />
       <CommandPalette
         open={cpOpen}
         onClose={() => setCpOpen(false)}
         commands={commands}
       />
       <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} onCheckUpdates={() => { setSettingsOpen(false); openUpdater(); }} />
-      <OrgManagement open={orgOpen} onClose={() => setOrgOpen(false)} />
       <Modal title="Actualizaciones" open={updateModalOpen} onCancel={() => setUpdateModalOpen(false)} footer={null} width={440}>
         {updateDownloaded ? (
           <div>
