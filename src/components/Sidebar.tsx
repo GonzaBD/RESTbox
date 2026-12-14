@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Tabs, Button, Input, Tree, List, Modal, Space, message, Dropdown, Progress, Spin } from 'antd';
-import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Upload, Trash2, CheckCircle, MoreHorizontal, Search, ArrowUpDown } from 'lucide-react';
+import { Plus, Send, Folder as FolderIcon, File, Variable, Pencil, Copy, Download, Upload, Trash2, CheckCircle, MoreHorizontal, Search, ArrowUpDown, ArrowUp } from 'lucide-react';
 import { useCollections } from '../stores/collections';
 import { importPostmanCollection, importHoppscotchCollection, isHoppscotchCollection, exportPostmanCollection, importPostmanEnvironment, exportPostmanEnvironment } from '../services/importExport';
 import { useEnvironments } from '../stores/environments';
@@ -52,6 +52,19 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     setNamePromptValue(opts.initial || '');
     setNamePrompt(opts);
   };
+  // Intención de drop capturada en onDragOver: rc-tree exige desplazamiento horizontal
+  // para "adentro" en nodos colapsados; nosotros interpretamos el centro vertical del nodo.
+  const dragIntentRef = useRef<{ key: string; inside: boolean; startX?: number } | null>(null);
+  const dragKeyRef = useRef('');
+  const dragLabelRef = useRef<HTMLDivElement | null>(null);
+  const dragLabelTextRef = useRef('');
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hoverKeyRef = useRef<string | null>(null);
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current) { clearTimeout(hoverTimerRef.current); hoverTimerRef.current = undefined; }
+    hoverKeyRef.current = null;
+  };
+  const hideDragLabel = () => { if (dragLabelRef.current) dragLabelRef.current.style.display = 'none'; };
   const submitNamePrompt = async () => {
     if (!namePrompt) return;
     const n = namePromptValue.trim();
@@ -138,7 +151,8 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       <span
         title="Clic derecho: opciones · Doble clic: renombrar"
         onDoubleClick={(e) => { e.stopPropagation(); renameRequestNode(r); }}
-      ><span style={{ color: methodColor(r.method), fontWeight: 600, marginRight: 6, fontSize: 11 }}>{r.method}</span>{r.name}</span>
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, lineHeight: '24px' }}
+      ><span style={{ color: methodColor(r.method), fontWeight: 600, fontSize: 11, lineHeight: 1 }}>{r.method}</span>{r.name}</span>
     </Dropdown>
   );
   const importing = useCollections(s => s.importing);
@@ -152,6 +166,33 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const allRequests = useCollections(s => s.requests);
   // (actions available via store when needed)
   const openSaved = useTabs(s => s.openSaved);
+
+  const nameByKey = (key: string): string => {
+    if (key.startsWith('folder:')) return folders.find(f => f.id === key.slice(7))?.name || 'carpeta';
+    if (key.startsWith('coll:')) return collections.find((c: any) => c.id === key.slice(5))?.name || 'colección';
+    if (key.startsWith('req:')) return requests.find(r => r.id === key.slice(4))?.name || 'petición';
+    return key;
+  };
+  const describeDrop = (dragKey: string, hoverKey: string, inside: boolean, relY: number): string => {
+    if (!dragKey || !hoverKey) return '';
+    const dragName = nameByKey(dragKey);
+    if (inside && (hoverKey.startsWith('folder:') || hoverKey.startsWith('coll:'))) return `Soltar “${dragName}” dentro de “${nameByKey(hoverKey)}”`;
+    if (hoverKey.startsWith('req:')) {
+      const r = requests.find(x => x.id === hoverKey.slice(4));
+      if (r) {
+        const where = r.folderId ? folders.find(f => f.id === r.folderId)?.name : collections.find((c: any) => c.id === r.collectionId)?.name;
+        return `Junto a “${r.name}”${where ? ` · en “${where}”` : ''}`;
+      }
+    }
+    return `${relY < 0.5 ? 'Antes de' : 'Después de'} “${nameByKey(hoverKey)}”`;
+  };
+  const showDragLabel = (x: number, y: number, text: string) => {
+    const el = dragLabelRef.current;
+    if (!el || !text) return;
+    el.style.display = 'block';
+    el.style.transform = `translate(${x + 14}px, ${y + 18}px)`;
+    if (dragLabelTextRef.current !== text) { dragLabelTextRef.current = text; el.textContent = text; }
+  };
 
   const environments = useEnvironments(s => s.environments);
   const addEnv = useEnvironments(s => s.add);
@@ -207,20 +248,31 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         rootReqsByColl.set(r.collectionId, arr);
       }
     });
-    const orderedCollections = manualOrder.length
-      ? [...collections].sort((a: any, b: any) => {
-          const rank = new Map(manualOrder.map((id: string, i: number) => [id, i]));
-          return (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity);
-        })
-      : globalSort
-        ? [...collections].sort((a: any, b: any) => globalSort === 'asc' ? String(a.name).localeCompare(String(b.name)) : String(b.name).localeCompare(String(a.name)))
-        : collections;
-    return orderedCollections.map(c => {
-      const sortDir = globalSort || sortDirs[c.id];
+    const expandedSet = new Set((expandedKeys || []).map(String));
+    const collIds = new Set(collections.map((c: any) => c.id));
+    const collsByParent = new Map<string, any[]>();
+    const rootColls: any[] = [];
+    collections.forEach((c: any) => {
+      const pid = c.parentId && collIds.has(c.parentId) ? c.parentId : null;
+      if (pid) {
+        const arr = collsByParent.get(pid) || [];
+        arr.push(c);
+        collsByParent.set(pid, arr);
+      } else rootColls.push(c);
+    });
+    const collRank = new Map(manualOrder.map((id: string, i: number) => [id, i]));
+    const sortColls = (list: any[]) => globalSort
+      ? [...list].sort((a: any, b: any) => globalSort === 'asc' ? String(a.name).localeCompare(String(b.name)) : String(b.name).localeCompare(String(a.name)))
+      : manualOrder.length
+        ? [...list].sort((a: any, b: any) => (collRank.get(a.id) ?? Infinity) - (collRank.get(b.id) ?? Infinity))
+        : list;
+    const buildCollection = (c: any): any => {
+      const sortDir = sortDirs[c.id];
       const byName = (a: any, b: any) => sortDir === 'asc' ? String(a.name).localeCompare(String(b.name)) : sortDir === 'desc' ? String(b.name).localeCompare(String(a.name)) : 0;
       const collFolders = [...(rootFoldersByColl.get(c.id) || [])].sort(byName);
       const collRequests = [...(rootReqsByColl.get(c.id) || [])].sort(byName);
       const children: any[] = [];
+      sortColls(collsByParent.get(c.id) || []).forEach((sc: any) => children.push(buildCollection(sc)));
       const buildFolder = (f: Folder): any => {
         const subFolders = [...(foldersByParent.get(f.id) || [])].sort(byName);
         const reqs = [...(reqsByFolder.get(f.id) || [])].sort(byName);
@@ -244,11 +296,13 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
               <span
                 title="Clic derecho: opciones · Doble clic: renombrar"
                 onDoubleClick={(e) => { e.stopPropagation(); renameFolderNode(f); }}
+                style={{ display: 'inline-flex', alignItems: 'center', lineHeight: '24px', cursor: 'pointer' }}
               >{f.name}</span>
             </Dropdown>
           ),
           key: 'folder:' + f.id,
-          icon: <FolderIcon size={14} color="var(--rb-text-secondary)" style={{ verticalAlign: 'middle' }} />,
+          className: expandedSet.has('folder:' + f.id) ? 'rb-tree-open' : undefined,
+          icon: <FolderIcon size={14} color={expandedSet.has('folder:' + f.id) ? 'var(--rb-primary)' : 'var(--rb-text-secondary)'} style={{ verticalAlign: 'middle' }} />,
           children: [
             ...subFolders.map(buildFolder),
             ...reqs.map(r => ({ title: reqTitle(r), key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true })),
@@ -264,6 +318,16 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
           if (fp) { await window.api.file.write(fp, JSON.stringify(json, null, 2)); message.success('Exportado'); }
         } },
       ] : [
+        { key: 'newSubcoll', icon: <FolderIcon size={14} />, label: 'Nueva subcolección', onClick: () => openNamePrompt({
+          title: 'Nueva subcolección', placeholder: 'Nombre de la colección', okText: 'Crear colección',
+          onSubmit: async (n) => { const nc = await useCollections.getState().addCollection(n, c.id); useCollections.getState().setReveal('coll:' + nc.id); },
+        }) },
+        ...(c.parentId ? [{ key: 'promote', icon: <ArrowUp size={14} />, label: 'Sacar a la raíz', onClick: async () => {
+          saveManualOrder([...manualOrder.filter((id: string) => id !== c.id), c.id]);
+          await useCollections.getState().moveCollection(c.id, undefined);
+          useCollections.getState().setReveal('coll:' + c.id);
+          message.success(`“${c.name}” ahora está en la raíz`);
+        } }] : []),
         { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
         { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => createFolderNode(c.id) },
         { type: 'divider' as const },
@@ -289,9 +353,9 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       return {
         title: (
           <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', verticalAlign: 'middle', gap: 4, whiteSpace: 'nowrap' }}>
-              <span style={{ display: 'inline' }}>{c.name}{c.createdByName ? <span style={{ color: 'var(--rb-text-muted)', fontSize: 11, marginLeft: 6 }}>({c.createdByName})</span> : null}</span>
-              <span title={sortDir === 'asc' ? 'Ordenado A→Z · clic para Z→A' : sortDir === 'desc' ? 'Ordenado Z→A · clic para quitar orden' : 'Ordenar colecciones y peticiones'} onClick={(e) => { e.stopPropagation(); cycleSort(c.id); }} style={{ display: 'inline-flex', cursor: 'pointer' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', lineHeight: '24px', cursor: 'pointer' }}>
+              <span style={{ display: 'inline' }}>{c.name}</span>
+              <span title={sortDir === 'asc' ? 'Contenido A→Z · clic para Z→A' : sortDir === 'desc' ? 'Contenido Z→A · clic para quitar orden' : 'Ordenar carpetas y peticiones de esta colección'} onClick={(e) => { e.stopPropagation(); cycleSort(c.id); }} style={{ display: 'inline-flex', cursor: 'pointer' }}>
                 <ArrowUpDown size={12} style={{ opacity: sortDir ? 1 : 0.45, color: sortDir ? 'var(--rb-primary)' : 'var(--rb-text-muted)' }} />
               </span>
               <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
@@ -301,11 +365,13 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
           </Dropdown>
         ),
         key: 'coll:' + c.id,
-        icon: <FolderIcon size={14} color="var(--rb-text-secondary)" style={{ verticalAlign: 'middle' }} />,
+        className: expandedSet.has('coll:' + c.id) ? 'rb-tree-open' : undefined,
+        icon: <FolderIcon size={14} color={expandedSet.has('coll:' + c.id) ? 'var(--rb-primary)' : 'var(--rb-text-secondary)'} style={{ verticalAlign: 'middle' }} />,
         children,
       };
-    });
-  }, [collections, folders, requests, sortDirs, isViewer, globalSort, manualOrder]);
+    };
+    return sortColls(rootColls).map(buildCollection);
+  }, [collections, folders, requests, sortDirs, isViewer, globalSort, manualOrder, expandedKeys]);
 
   const handleTreeDrop = (info: any) => {
     const dragKey = String(info.dragNode?.key ?? '');
@@ -313,17 +379,33 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     const dragKind = dragKey.slice(0, dragKey.indexOf(':'));
     const dropKind = dropKey.slice(0, dropKey.indexOf(':'));
     const dropId = dropKey.slice(dropKey.indexOf(':') + 1);
+    // antd v6/rc-tree: info.dropPosition = relativo(-1/0/1) + índice del nodo destino
+    // (ej. adentro de la 3ª carpeta raíz llega como 2, no 0). Normalizamos con pos/dropToGap.
+    const targetPosArr = String(info.node?.pos ?? '').split('-');
+    const targetIndex = Number(targetPosArr[targetPosArr.length - 1]) || 0;
+    const relPos = info.dropToGap === false ? 0 : (typeof info.dropPosition === 'number' ? info.dropPosition - targetIndex : 1);
+    const dragIntent = dragIntentRef.current;
+    dragIntentRef.current = null;
+    const intentFolderId = dragIntent?.inside && String(dragIntent.key).startsWith('folder:') ? String(dragIntent.key).slice(7) : undefined;
+    const intentCollId = dragIntent?.inside && String(dragIntent.key).startsWith('coll:') ? String(dragIntent.key).slice(5) : undefined;
+    clearHoverTimer();
+    hideDragLabel();
     if (dragKind === 'req') {
       const dragId = dragKey.slice(4);
       let targetCollId: string | undefined;
       let targetFolderId: string | undefined;
-      if (dropKind === 'coll') {
+      if (intentFolderId) {
+        const f = folders.find(x => x.id === intentFolderId);
+        if (!f) return;
+        targetCollId = f.collectionId;
+        targetFolderId = f.id;
+      } else if (dropKind === 'coll') {
         targetCollId = dropId;
       } else if (dropKind === 'folder') {
         const f = folders.find(x => x.id === dropId);
         if (!f) return;
         targetCollId = f.collectionId;
-        targetFolderId = info.dropPosition === 0 ? f.id : f.parentId;
+        targetFolderId = relPos === 0 ? f.id : f.parentId;
       } else if (dropKind === 'req') {
         const tr = requests.find(x => x.id === dropId);
         if (!tr) return;
@@ -333,7 +415,10 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       const cur = requests.find(x => x.id === dragId);
       if (!cur || !targetCollId) return;
       if (cur.collectionId === targetCollId && (cur.folderId || undefined) === (targetFolderId || undefined)) return;
+      const fromLabel = cur.folderId ? (folders.find(f => f.id === cur.folderId)?.name || 'carpeta') : (collections.find((c: any) => c.id === cur.collectionId)?.name || 'raíz');
+      const toLabel = targetFolderId ? (folders.find(f => f.id === targetFolderId)?.name || 'carpeta') : (collections.find((c: any) => c.id === targetCollId)?.name || 'raíz');
       useCollections.getState().moveRequest(dragId, targetCollId, targetFolderId);
+      message.success(`“${cur.name}” movida de ${fromLabel} → ${toLabel}`, 4);
       const expand: string[] = ['coll:' + targetCollId];
       if (targetFolderId) expand.push('folder:' + targetFolderId);
       setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
@@ -352,17 +437,22 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       let targetCollId: string | undefined;
       let targetParentId: string | undefined;
       let beforeId: string | undefined;
-      if (dropKind === 'coll') {
+      if (intentFolderId) {
+        const tf = folders.find(x => x.id === intentFolderId);
+        if (!tf) return;
+        targetCollId = tf.collectionId;
+        targetParentId = tf.id;
+      } else if (dropKind === 'coll') {
         targetCollId = dropId;
       } else if (dropKind === 'folder') {
         const tf = folders.find(x => x.id === dropId);
         if (!tf) return;
         targetCollId = tf.collectionId;
-        if (info.dropPosition === 0) {
+        if (relPos === 0) {
           targetParentId = tf.id;
         } else {
           targetParentId = tf.parentId;
-          if (info.dropPosition === -1) {
+          if (relPos === -1) {
             beforeId = dropId;
           } else {
             const sibs = folders
@@ -384,40 +474,95 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         return;
       }
       if (beforeId === dragId) return;
+      const folderFrom = dragFolder.parentId ? (folders.find(f => f.id === dragFolder.parentId)?.name || 'carpeta') : (collections.find((c: any) => c.id === dragFolder.collectionId)?.name || 'raíz');
+      const folderTo = targetParentId ? (folders.find(f => f.id === targetParentId)?.name || 'carpeta') : (collections.find((c: any) => c.id === targetCollId)?.name || 'raíz');
       useCollections.getState().moveFolder(dragId, targetParentId, targetCollId, beforeId);
+      message.success(`“${dragFolder.name}” movida de ${folderFrom} → ${folderTo}`, 4);
       const expand: string[] = ['coll:' + targetCollId];
       if (targetParentId) expand.push('folder:' + targetParentId);
       setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
       return;
     }
-    if (dragKind !== 'coll' || dropKind !== 'coll') return;
-    if (info.dropPosition === 0) return;
+    if (dragKind !== 'coll') return;
     const dragId = dragKey.slice(5);
-    if (dragId === dropId) return;
+    const dragColl = collections.find((c: any) => c.id === dragId);
+    if (!dragColl) return;
+    const descIds = new Set<string>();
+    const collQueue = [dragId];
+    while (collQueue.length) {
+      const cur = collQueue.shift() as string;
+      collections.filter((c: any) => c.parentId === cur).forEach((c: any) => { if (!descIds.has(c.id)) { descIds.add(c.id); collQueue.push(c.id); } });
+    }
+    let newParentId: string | undefined;
+    let insertMode: 'append' | 'before' | 'after' = 'append';
+    let anchorId: string | undefined;
+    if (intentCollId) {
+      newParentId = intentCollId;
+    } else if (dropKind === 'coll') {
+      const tc = collections.find((c: any) => c.id === dropId);
+      if (!tc) return;
+      if (relPos === 0) {
+        newParentId = tc.id;
+      } else {
+        newParentId = tc.parentId || undefined;
+        anchorId = tc.id;
+        insertMode = relPos === -1 ? 'before' : 'after';
+      }
+    } else return;
+    if (newParentId === dragId) return;
+    if (newParentId && descIds.has(newParentId)) { message.warning('Una colección no puede anidarse dentro de sí misma'); return; }
+    if (anchorId === dragId) return;
+
     const rank = new Map(manualOrder.map((id, i) => [id, i]));
     const current = [...collections].sort((a: any, b: any) => {
-      if (manualOrder.length) return (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity);
       if (globalSort === 'asc') return String(a.name).localeCompare(String(b.name));
       if (globalSort === 'desc') return String(b.name).localeCompare(String(a.name));
+      if (manualOrder.length) return (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity);
       return 0;
     }).map((c: any) => c.id);
     const from = current.indexOf(dragId);
     if (from < 0) return;
     current.splice(from, 1);
-    let to = current.indexOf(dropId);
-    if (to < 0) return;
-    if (info.dropPosition === 1) to += 1;
-    current.splice(to, 0, dragId);
+    let insertAt = current.length;
+    if (insertMode !== 'append' && anchorId) {
+      const ai = current.indexOf(anchorId);
+      if (ai >= 0) insertAt = insertMode === 'before' ? ai : ai + 1;
+    }
+    current.splice(insertAt, 0, dragId);
     saveManualOrder(current);
     if (globalSort) {
       setGlobalSort(null);
       try { localStorage.removeItem('restbox:globalSort'); } catch {}
     }
+    const oldParentId = dragColl.parentId || undefined;
+    if (oldParentId !== newParentId) {
+      useCollections.getState().moveCollection(dragId, newParentId);
+      const collFrom = oldParentId ? (collections.find((c: any) => c.id === oldParentId)?.name || 'colección') : 'raíz';
+      const collTo = newParentId ? (collections.find((c: any) => c.id === newParentId)?.name || 'colección') : 'raíz';
+      message.success(`“${dragColl.name}” movida de ${collFrom} → ${collTo}`, 4);
+    } else {
+      message.success(`“${dragColl.name}” reordenada`, 4);
+    }
+    const expand: string[] = ['coll:' + dragId];
+    let curP: string | undefined = newParentId;
+    while (curP) {
+      expand.push('coll:' + curP);
+      curP = collections.find((c: any) => c.id === curP)?.parentId;
+    }
+    setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
   };
 
   const onSelect = (keys: any[]) => {
-    setSelectedKeys(keys.map(String));
-    const k = keys[0];
+    const nextKeys = keys.map(String);
+    const prevKey = selectedKeys[0];
+    const k = nextKeys[0];
+    // Click sobre colección/carpeta = abrir/cerrar (el ">" ya no existe).
+    // Si estaba seleccionada, rc-tree devuelve [] (deselección): togglear la previa y mantener selección.
+    const toggleKey = (k && (String(k).startsWith('coll:') || String(k).startsWith('folder:')))
+      ? String(k)
+      : (!nextKeys.length && prevKey && (prevKey.startsWith('coll:') || prevKey.startsWith('folder:')) ? prevKey : null);
+    if (toggleKey) setExpandedKeys(prev => prev.includes(toggleKey) ? prev.filter(x => x !== toggleKey) : [...prev, toggleKey]);
+    setSelectedKeys(!nextKeys.length && toggleKey ? [toggleKey] : nextKeys);
     if (!k) return;
     if (String(k).startsWith('req:')) {
       const id = String(k).slice(4);
@@ -446,18 +591,28 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         cur = folders.find(x => x.id === cur)?.parentId;
       }
     };
+    const walkColls = (cid?: string) => {
+      let cur = cid;
+      while (cur) {
+        chain.push('coll:' + cur);
+        cur = collections.find((c: any) => c.id === cur)?.parentId;
+      }
+    };
     if (kind === 'req') {
       const r = requests.find(x => x.id === id);
       if (!r) return;
       collId = r.collectionId;
       walkFolders(r.folderId);
+      walkColls(r.collectionId);
     } else if (kind === 'folder') {
       const f = folders.find(x => x.id === id);
       if (!f) return;
       collId = f.collectionId;
       walkFolders(f.id);
+      walkColls(f.collectionId);
     } else if (kind === 'coll') {
       collId = id;
+      walkColls(id);
     }
     const expand: string[] = [];
     if (collId) expand.push('coll:' + collId);
@@ -474,6 +629,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column', background: 'transparent' }}>
+      <div ref={dragLabelRef} style={{ position: 'fixed', left: 0, top: 0, zIndex: 2000, display: 'none', pointerEvents: 'none', background: 'var(--rb-primary)', color: 'var(--rb-primary-text)', fontSize: 12, fontWeight: 600, padding: '4px 8px', borderRadius: 6, boxShadow: '0 4px 14px rgba(0,0,0,0.25)', whiteSpace: 'nowrap' }} />
       <div style={{ flex: 1, overflow: 'auto', padding: 8 }}>
       <div style={{ padding: 8 }}>
         <Tabs
@@ -523,10 +679,10 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                       size="small"
                       type="text"
                       icon={<ArrowUpDown size={13} />}
-                      title={globalSort === 'asc' ? 'Orden global A→Z (colecciones, carpetas y peticiones) · clic para Z→A' : globalSort === 'desc' ? 'Orden global Z→A · clic para quitar' : 'Ordenar todo A→Z: colecciones, carpetas y peticiones (recursivo)'}
+                      title={globalSort === 'asc' ? 'Colecciones A→Z (solo colecciones, no su contenido) · clic para Z→A' : globalSort === 'desc' ? 'Colecciones Z→A · clic para quitar' : 'Ordenar solo las colecciones A→Z (el contenido se ordena con la flechita de cada colección)'}
                       onClick={cycleGlobalSort}
                       style={globalSort ? { color: 'var(--rb-primary)' } : undefined}
-                    >{globalSort === 'asc' ? 'A→Z' : globalSort === 'desc' ? 'Z→A' : 'Ordenar todo'}</Button>
+                    >{globalSort === 'asc' ? 'A→Z' : globalSort === 'desc' ? 'Z→A' : 'Ordenar colecciones'}</Button>
                   </div>
                   {awaitingRemote ? (
                     <div style={{ height: 340, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, color: 'var(--rb-text-muted)', fontSize: 13 }}>
@@ -540,7 +696,51 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                       )}
                       <Tree
                         showIcon
+                        className="rb-tree"
                         draggable
+                        onDragStart={(info: any) => {
+                          dragIntentRef.current = { key: '', inside: false, startX: info.event?.clientX };
+                          dragKeyRef.current = String(info.node?.key ?? info.node?.eventKey ?? '');
+                          clearHoverTimer();
+                        }}
+                        onDragOver={(info: any) => {
+                          const key = String(info.node?.key ?? info.node?.eventKey ?? '');
+                          const ev = info.event;
+                          const startX = dragIntentRef.current?.startX;
+                          let inside = false;
+                          let relY = 0.5;
+                          try {
+                            const el = ev?.target?.closest?.('.ant-tree-treenode') || ev?.target;
+                            const r = el?.getBoundingClientRect?.();
+                            if (r && r.height > 0) {
+                              relY = (ev.clientY - r.top) / r.height;
+                              const movedRight = typeof startX === 'number' && ev.clientX - startX >= 16;
+                              inside = relY >= 0.12 && (relY <= 0.88 || movedRight);
+                            }
+                          } catch { /* noop */ }
+                          dragIntentRef.current = { key, inside, startX };
+                          if (key && dragKeyRef.current) showDragLabel(ev.clientX, ev.clientY, describeDrop(dragKeyRef.current, key, inside, relY));
+                          if ((key.startsWith('folder:') || key.startsWith('coll:')) && !expandedKeys.includes(key)) {
+                            if (hoverKeyRef.current !== key) {
+                              if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+                              hoverKeyRef.current = key;
+                              hoverTimerRef.current = setTimeout(() => {
+                                setExpandedKeys(prev => prev.includes(key) ? prev : [...prev, key]);
+                                hoverTimerRef.current = undefined;
+                              }, 600);
+                            }
+                          } else if (hoverKeyRef.current !== key) {
+                            clearHoverTimer();
+                          }
+                        }}
+                        onDragLeave={() => { clearHoverTimer(); hideDragLabel(); }}
+                        onDragEnd={() => {
+                          dragIntentRef.current = null;
+                          dragKeyRef.current = '';
+                          clearHoverTimer();
+                          hideDragLabel();
+                          dragLabelTextRef.current = '';
+                        }}
                         onDrop={handleTreeDrop}
                         expandedKeys={expandedKeys}
                         onExpand={(keys) => setExpandedKeys(keys.map(String))}

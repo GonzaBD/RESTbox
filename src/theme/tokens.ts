@@ -179,6 +179,7 @@ export function antdThemeFor(mode: LagoonMode): ThemeConfig {
         nodeHoverBg: p.surfaceHover,
         nodeSelectedBg: p.primarySubtle,
         nodeSelectedColor: p.text,
+        indentSize: 18,
       },
       Menu: {
         itemHoverBg: p.surfaceHover,

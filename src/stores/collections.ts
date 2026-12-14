@@ -24,7 +24,8 @@ interface State {
   load: () => Promise<void>;
   save: () => Promise<void>;
   loadRemote: (workspaceId: string) => Promise<void>;
-  addCollection: (name: string) => Promise<Collection>;
+  addCollection: (name: string, parentId?: string) => Promise<Collection>;
+  moveCollection: (id: string, parentId: string | undefined) => Promise<void>;
   renameCollection: (id: string, name: string) => Promise<void>;
   updateCollection: (id: string, patch: Partial<Collection>) => Promise<void>;
   deleteCollection: (id: string) => Promise<void>;
@@ -87,7 +88,7 @@ export const useCollections = create<State>((set, get) => ({
       const mappedRequests: ApiRequest[] = [];
       for (const c of colls) {
         const detail = await remoteApi.getCollection(c.id);
-        mappedCollections.push({ id: c.id, name: c.name, description: c.description, variables: c.variables || [], createdBy: c.created_by, createdByName: c.created_by_name, createdAt: new Date(c.created_at).getTime(), updatedAt: new Date(c.updated_at).getTime() });
+        mappedCollections.push({ id: c.id, name: c.name, parentId: c.parent_id || undefined, description: c.description, variables: c.variables || [], createdBy: c.created_by, createdByName: c.created_by_name, createdAt: new Date(c.created_at).getTime(), updatedAt: new Date(c.updated_at).getTime() });
         for (const f of (detail.folders || [])) {
           mappedFolders.push({ id: f.id, name: f.name, collectionId: c.id, parentId: f.parent_id || undefined, order: f.order || 0 });
         }
@@ -106,19 +107,19 @@ export const useCollections = create<State>((set, get) => ({
       await storage.set('collections', { workspaceId, collections: mappedCollections, folders: mappedFolders, requests: mappedRequests });
     } catch (e) { console.error('loadRemote collections failed', e); set({ syncing: false, syncError: true }); }
   },
-  addCollection: async (name) => {
+  addCollection: async (name, parentId) => {
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote && auth.currentWorkspaceId) {
       try {
-        const remote = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name });
-        const c: Collection = { id: remote.id, name: remote.name, description: remote.description, variables: remote.variables || [], createdAt: new Date(remote.created_at).getTime(), updatedAt: new Date(remote.updated_at).getTime() };
+        const remote = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name, parentId: parentId || null });
+        const c: Collection = { id: remote.id, name: remote.name, parentId: remote.parent_id || parentId || undefined, description: remote.description, variables: remote.variables || [], createdAt: new Date(remote.created_at).getTime(), updatedAt: new Date(remote.updated_at).getTime() };
         set(s => ({ collections: [...s.collections, c] }));
         get().save();
         return c;
-      } catch (e) { console.error('remote addCollection failed', e); }
+      } catch (e) { console.error('remote addCollection failed', e); message.error('No se pudo crear la colección en el servidor: ' + ((e as any)?.message || 'error')); }
     }
-    const c: Collection = { id: uid(), name, createdAt: Date.now(), updatedAt: Date.now(), variables: [] };
+    const c: Collection = { id: uid(), name, parentId: parentId || undefined, createdAt: Date.now(), updatedAt: Date.now(), variables: [] };
     set(s => ({ collections: [...s.collections, c] }));
     get().save();
     return c;
@@ -154,10 +155,36 @@ export const useCollections = create<State>((set, get) => ({
       try { await remoteApi.deleteCollection(id); } catch (e) { console.error('remote deleteCollection failed', e); }
     }
     set(s => ({
-      collections: s.collections.filter(c => c.id !== id),
+      collections: s.collections.filter(c => c.id !== id).map(c => c.parentId === id ? { ...c, parentId: undefined } : c),
       folders: s.folders.filter(f => f.collectionId !== id),
       requests: s.requests.filter(r => r.collectionId !== id),
     }));
+    get().save();
+  },
+  moveCollection: async (id, parentId) => {
+    const all = get().collections;
+    const drag = all.find(c => c.id === id);
+    if (!drag) return;
+    const newParentId = parentId || undefined;
+    if ((drag.parentId || undefined) === newParentId) return;
+    if (newParentId) {
+      const descendants = new Set<string>();
+      const queue = [id];
+      while (queue.length) {
+        const cur = queue.shift() as string;
+        all.filter(c => c.parentId === cur).forEach(c => { if (!descendants.has(c.id)) { descendants.add(c.id); queue.push(c.id); } });
+      }
+      if (newParentId === id || descendants.has(newParentId)) {
+        message.warning('Una colección no puede anidarse dentro de sí misma');
+        return;
+      }
+    }
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.updateCollection(id, { parentId: newParentId ?? null } as any); } catch (e) { console.error('remote moveCollection failed', e); message.error('No se pudo mover la colección en el servidor'); }
+    }
+    set(s => ({ collections: s.collections.map(c => c.id === id ? { ...c, parentId: newParentId, updatedAt: Date.now() } : c) }));
     get().save();
   },
   duplicateCollection: async (id) => {
@@ -409,7 +436,7 @@ export const useCollections = create<State>((set, get) => ({
       set({ importing: { label: coll.name, done: 0, total: folders.length + requests.length } });
       const bump = () => set(s => ({ importing: s.importing ? { ...s.importing, done: s.importing.done + 1 } : null }));
       try {
-        const remoteColl = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name: coll.name, description: coll.description });
+        const remoteColl = await remoteApi.createCollection({ workspaceId: auth.currentWorkspaceId, name: coll.name, description: coll.description, parentId: coll.parentId || null });
         if (coll.variables?.length) await remoteApi.updateCollection(remoteColl.id, { variables: coll.variables });
         const folderMap: Record<string, string> = {};
         const createFolder = async (f: Folder): Promise<string> => {

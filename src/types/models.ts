@@ -75,6 +75,7 @@ export interface Folder {
 export interface Collection {
   id: string;
   name: string;
+  parentId?: string;
   description?: string;
   variables?: KV[];
   auth?: AuthConfig;

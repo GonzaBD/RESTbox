@@ -178,6 +178,27 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
     setSaveModal(true);
   };
 
+  const saveCollectionOptions = () => {
+    const ids = new Set(collections.map(c => c.id));
+    const byParent = new Map<string, any[]>();
+    const roots: any[] = [];
+    collections.forEach((c: any) => {
+      const pid = c.parentId && ids.has(c.parentId) ? c.parentId : null;
+      if (pid) {
+        const arr = byParent.get(pid) || [];
+        arr.push(c);
+        byParent.set(pid, arr);
+      } else roots.push(c);
+    });
+    const out: any[] = [];
+    const walk = (c: any, depth: number) => {
+      out.push({ value: c.id, label: '\u00a0\u00a0'.repeat(depth) + c.name });
+      (byParent.get(c.id) || []).forEach((sc: any) => walk(sc, depth + 1));
+    };
+    roots.forEach((c: any) => walk(c, 0));
+    return out;
+  };
+
   const saveFolderOptions = () => {
     const out: any[] = [{ value: '__root__', label: 'Raíz de la colección' }];
     if (!saveCollId) return out;
@@ -488,7 +509,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           style={{ width: '100%' }}
           value={saveCollId}
           onChange={v => { setSaveCollId(v); setSaveFolderId(undefined); }}
-          options={collections.map(c => ({ value: c.id, label: c.name }))}
+          options={saveCollectionOptions()}
         />
         <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', margin: '10px 0 4px' }}>Carpeta{r.collectionId ? ' (actual editable)' : ''}</div>
         <Select

@@ -154,62 +154,58 @@ export default function Login() {
           </Space>
 
           {showCards && (
-            <Space direction="vertical" size={8} style={{ width: "100%" }}>
+            <Space direction="vertical" size={10} style={{ width: "100%" }}>
               {accounts.map((a) => (
                 <div
                   key={a.userId}
                   onClick={() => !busyId && enter(a)}
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: 12,
-                    borderRadius: 12,
+                    padding: 16,
+                    borderRadius: 14,
                     cursor: busyId ? "wait" : "pointer",
                     border: `1px solid ${pal.border}`,
                     background: pal.surfaceHover,
                   }}
                 >
-                  <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      flexShrink: 0,
-                      borderRadius: "50%",
-                      background: pal.primary,
-                      color: pal.primaryText,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {(a.name || a.email)[0]?.toUpperCase()}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, color: pal.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {a.name}
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <div
+                      style={{
+                        width: 44,
+                        height: 44,
+                        flexShrink: 0,
+                        borderRadius: "50%",
+                        background: pal.primary,
+                        color: pal.primaryText,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontWeight: 600,
+                        fontSize: 16,
+                      }}
+                    >
+                      {(a.name || a.email)[0]?.toUpperCase()}
                     </div>
-                    <div style={{ fontSize: 12, color: pal.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {a.email}
+                    <div style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, color: pal.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {a.name || a.email}
                     </div>
+                    <Button
+                      type="text"
+                      size="small"
+                      title="Quitar esta cuenta de la lista"
+                      icon={<X size={14} />}
+                      onClick={(e) => { e.stopPropagation(); forget(a); }}
+                    />
                   </div>
                   <Button
                     type="primary"
-                    size="small"
-                    icon={<Rocket size={14} />}
+                    block
+                    icon={<Rocket size={15} />}
                     loading={busyId === a.userId}
                     onClick={(e) => { e.stopPropagation(); enter(a); }}
+                    style={{ marginTop: 12, height: 36, fontWeight: 600 }}
                   >
                     Ingresar
                   </Button>
-                  <Button
-                    type="text"
-                    size="small"
-                    title="Quitar esta cuenta de la lista"
-                    icon={<X size={14} />}
-                    onClick={(e) => { e.stopPropagation(); forget(a); }}
-                  />
                 </div>
               ))}
               <Button type="link" block onClick={() => setView("form")} style={{ color: pal.primaryActive }}>
