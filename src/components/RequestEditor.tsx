@@ -162,10 +162,19 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
     setSaveName(r.name);
     const st = useCollections.getState();
     const active = st.activeCollectionId;
-    const collId = r.collectionId || (active && collections.some(c => c.id === active) ? active : collections[0]?.id);
+    const currentCollId = r.collectionId && collections.some(c => c.id === r.collectionId) ? r.collectionId : undefined;
+    const collId = currentCollId || (active && collections.some(c => c.id === active) ? active : collections[0]?.id);
     setSaveCollId(collId);
-    if (!r.collectionId && collId === active && active) setSaveFolderId(st.activeFolderId || undefined);
-    else setSaveFolderId(undefined);
+    if (currentCollId) {
+      // Petición ya guardada: mostrar su ruta actual (editable).
+      const folderOk = r.folderId && allFolders.some(f => f.id === r.folderId && f.collectionId === collId);
+      setSaveFolderId(folderOk ? r.folderId : undefined);
+    } else if (collId === active && active) {
+      // Nueva petición "en el aire": default = colección/carpeta activa del árbol.
+      setSaveFolderId(st.activeFolderId || undefined);
+    } else {
+      setSaveFolderId(undefined);
+    }
     setSaveModal(true);
   };
 
@@ -187,10 +196,16 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
 
   const doSave = async () => {
     if (r.collectionId) {
+      if (!saveCollId) { message.warning('Seleccioná una colección'); return; }
+      const moved = r.collectionId !== saveCollId || (r.folderId || undefined) !== (saveFolderId || undefined);
       try {
-        await updateSaved(r.id, { ...r, name: saveName });
-        updateTab(tabId, { request: { ...r, name: saveName }, dirty: false });
-        message.success('Guardado');
+        await updateSaved(r.id, { ...r, name: saveName, collectionId: saveCollId, folderId: saveFolderId || undefined });
+        updateTab(tabId, { request: { ...r, name: saveName, collectionId: saveCollId, folderId: saveFolderId || undefined }, dirty: false });
+        const st2 = useCollections.getState();
+        st2.setActiveCollection(saveCollId);
+        st2.setActiveFolder(saveFolderId || null);
+        if (moved) st2.setReveal('req:' + r.id);
+        message.success(moved ? 'Guardado y movido' : 'Guardado');
         setSaveModal(false);
       } catch (e: any) {
         if (e?.status === 409) {
@@ -211,6 +226,10 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId, folderId: saveFolderId || undefined });
       setField({ id: nr.id, collectionId: nr.collectionId, folderId: nr.folderId, name: nr.name });
       updateTab(tabId, { requestId: nr.id, dirty: false });
+      const st2 = useCollections.getState();
+      st2.setActiveCollection(saveCollId);
+      st2.setActiveFolder(saveFolderId || null);
+      st2.setReveal('req:' + nr.id);
       message.success('Guardado en colección');
       setSaveModal(false);
     }
@@ -463,26 +482,22 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       </Modal>
       <Modal title="Guardar petición" open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)} okText="Guardar" cancelText="Cancelar">
         <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Nombre" style={{ marginBottom: 8 }} />
-        {!r.collectionId && (
-          <>
-            <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', marginBottom: 4 }}>Colección</div>
-            <Select
-              placeholder="Seleccionar colección"
-              style={{ width: '100%' }}
-              value={saveCollId}
-              onChange={v => { setSaveCollId(v); setSaveFolderId(undefined); }}
-              options={collections.map(c => ({ value: c.id, label: c.name }))}
-            />
-            <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', margin: '10px 0 4px' }}>Carpeta</div>
-            <Select
-              placeholder="Carpeta (opcional)"
-              style={{ width: '100%' }}
-              value={saveFolderId || '__root__'}
-              onChange={v => setSaveFolderId(v === '__root__' ? undefined : v)}
-              options={saveFolderOptions()}
-            />
-          </>
-        )}
+        <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', marginBottom: 4 }}>Colección{r.collectionId ? ' (actual editable)' : ''}</div>
+        <Select
+          placeholder="Seleccionar colección"
+          style={{ width: '100%' }}
+          value={saveCollId}
+          onChange={v => { setSaveCollId(v); setSaveFolderId(undefined); }}
+          options={collections.map(c => ({ value: c.id, label: c.name }))}
+        />
+        <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', margin: '10px 0 4px' }}>Carpeta{r.collectionId ? ' (actual editable)' : ''}</div>
+        <Select
+          placeholder="Carpeta (opcional)"
+          style={{ width: '100%' }}
+          value={saveFolderId || '__root__'}
+          onChange={v => setSaveFolderId(v === '__root__' ? undefined : v)}
+          options={saveFolderOptions()}
+        />
       </Modal>
     </div>
   );

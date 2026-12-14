@@ -31,6 +31,8 @@ interface State {
   duplicateCollection: (id: string) => Promise<Collection | undefined>;
   addFolder: (collectionId: string, name: string, parentId?: string) => Promise<Folder>;
   deleteFolder: (id: string) => Promise<void>;
+  renameFolder: (id: string, name: string) => Promise<void>;
+  moveFolder: (id: string, parentId: string | undefined, collectionId: string, beforeId?: string) => Promise<void>;
   addRequest: (req: Partial<ApiRequest> & { collectionId?: string; folderId?: string }) => Promise<ApiRequest>;
   updateRequest: (id: string, patch: Partial<ApiRequest>) => Promise<void>;
   deleteRequest: (id: string) => Promise<void>;
@@ -188,7 +190,8 @@ export const useCollections = create<State>((set, get) => ({
     if (auth.remote) {
       try { const rf = await remoteApi.createFolder(collectionId, { name, parentId }); id = rf.id; } catch (e) { console.error('remote addFolder failed', e); }
     }
-    const f: Folder = { id, name, collectionId, parentId, order: 0 };
+    const order = get().folders.filter(f => f.collectionId === collectionId && (f.parentId || undefined) === (parentId || undefined)).length * 10;
+    const f: Folder = { id, name, collectionId, parentId, order };
     set(s => ({ folders: [...s.folders, f] }));
     get().save();
     return f;
@@ -214,6 +217,87 @@ export const useCollections = create<State>((set, get) => ({
       folders: s.folders.filter(f => !ids.has(f.id)),
       requests: s.requests.filter(r => !(r.folderId && ids.has(r.folderId))),
     }));
+    get().save();
+  },
+  renameFolder: async (id, name) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    if (auth.remote) {
+      try { await remoteApi.updateFolder(id, { name }); } catch (e) { console.error('remote renameFolder failed', e); message.error('No se pudo renombrar la carpeta en el servidor'); }
+    }
+    set(s => ({ folders: s.folders.map(f => f.id === id ? { ...f, name } : f) }));
+    get().save();
+  },
+  moveFolder: async (id, parentId, collectionId, beforeId) => {
+    const { useAuth } = await import('./auth');
+    const auth = useAuth.getState();
+    const all = get().folders;
+    const drag = all.find(f => f.id === id);
+    if (!drag) return;
+    const descendants = new Set<string>();
+    const queue = [id];
+    while (queue.length) {
+      const cur = queue.shift() as string;
+      all.filter(f => f.parentId === cur).forEach(f => { if (!descendants.has(f.id)) { descendants.add(f.id); queue.push(f.id); } });
+    }
+    const newParentId = parentId || undefined;
+    if (newParentId && (newParentId === id || descendants.has(newParentId))) {
+      message.warning('Una carpeta no puede moverse dentro de sí misma');
+      return;
+    }
+    const subtreeIds = new Set([id, ...descendants]);
+    const crossCollection = drag.collectionId !== collectionId;
+    const sibs = all
+      .filter(f => f.id !== id && (f.parentId || undefined) === newParentId && f.collectionId === collectionId)
+      .sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
+    let idx = beforeId ? sibs.findIndex(f => f.id === beforeId) : sibs.length;
+    if (idx < 0) idx = sibs.length;
+    sibs.splice(idx, 0, drag);
+    const orderOf = new Map(sibs.map((f, i) => [f.id, (i + 1) * 10]));
+    if (auth.remote) {
+      try {
+        await remoteApi.updateFolder(id, { parentId: newParentId ?? null, collectionId, order: orderOf.get(id) });
+        for (const s of sibs) {
+          if (s.id !== id && s.order !== orderOf.get(s.id)) {
+            try { await remoteApi.updateFolder(s.id, { order: orderOf.get(s.id) }); } catch (e) { console.error('remote moveFolder sibling order failed', e); }
+          }
+        }
+        if (crossCollection) {
+          for (const did of descendants) {
+            try { await remoteApi.updateFolder(did, { collectionId }); } catch (e) { console.error('remote moveFolder descendant failed', e); }
+          }
+          for (const r of get().requests.filter(r => r.folderId && subtreeIds.has(r.folderId) && r.collectionId !== collectionId)) {
+            try { await remoteApi.updateRequest(r.id, { collectionId }); } catch (e) { console.error('remote moveFolder request failed', e); }
+          }
+        }
+      } catch (e) {
+        console.error('remote moveFolder failed', e);
+        message.error('No se pudo mover la carpeta en el servidor');
+      }
+    }
+    set(s => {
+      let folders = s.folders.map(f => {
+        if (f.id === id) return { ...f, parentId: newParentId, collectionId, order: orderOf.get(id) ?? f.order };
+        if (crossCollection && subtreeIds.has(f.id)) return { ...f, collectionId };
+        if ((f.parentId || undefined) === newParentId && f.collectionId === collectionId && orderOf.has(f.id)) return { ...f, order: orderOf.get(f.id) as number };
+        return f;
+      });
+      const dragEntry = folders.find(f => f.id === id) as Folder;
+      folders = folders.filter(f => f.id !== id);
+      if (beforeId && folders.some(f => f.id === beforeId)) {
+        folders.splice(folders.findIndex(f => f.id === beforeId), 0, dragEntry);
+      } else if (newParentId && folders.some(f => f.id === newParentId)) {
+        const sibPositions = folders.map((f, i) => ({ f, i })).filter(x => (x.f.parentId || undefined) === newParentId && x.f.collectionId === collectionId).map(x => x.i);
+        const at = sibPositions.length ? Math.max(...sibPositions) + 1 : folders.findIndex(f => f.id === newParentId) + 1;
+        folders.splice(at, 0, dragEntry);
+      } else {
+        folders.push(dragEntry);
+      }
+      const requests = crossCollection
+        ? s.requests.map(r => (r.folderId && subtreeIds.has(r.folderId) ? { ...r, collectionId } : r))
+        : s.requests;
+      return { folders, requests };
+    });
     get().save();
   },
   addRequest: async (req) => {
@@ -267,7 +351,12 @@ export const useCollections = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     if (auth.remote) {
-      try { await remoteApi.updateRequest(id, patch); } catch (e: any) {
+      try {
+        const payload: any = { ...patch };
+        // folderId presente pero undefined = mover a la raíz (null en el servidor)
+        if ('folderId' in payload && payload.folderId === undefined) payload.folderId = null;
+        await remoteApi.updateRequest(id, payload);
+      } catch (e: any) {
         if (e?.status === 409) throw e;
         console.error('remote updateRequest failed', e);
       }

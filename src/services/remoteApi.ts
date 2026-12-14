@@ -36,6 +36,7 @@ export const remoteApi = {
   createRequest: (collectionId: string, data: any) => request('/collections/' + collectionId + '/requests', { method: 'POST', body: JSON.stringify(data) }),
   createFolder: (collectionId: string, data: any) => request('/collections/' + collectionId + '/folders', { method: 'POST', body: JSON.stringify(data) }),
   deleteFolder: (id: string) => request('/folders/' + id, { method: 'DELETE' }),
+  updateFolder: (id: string, data: any) => request('/folders/' + id, { method: 'PATCH', body: JSON.stringify(data) }),
   getGlobals: (workspaceId: string) => request('/environments/workspace/' + workspaceId + '/globals'),
   setGlobals: (workspaceId: string, variables: any[]) => request('/environments/workspace/' + workspaceId + '/globals', { method: 'PUT', body: JSON.stringify({ variables }) }),
   updateRequest: (id: string, data: any) => request('/requests/' + id, { method: 'PATCH', body: JSON.stringify(data) }),

@@ -45,6 +45,21 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const revealTs = useCollections(s => s.revealTs);
   const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  // Reemplaza window.prompt() (no soportado en Electron: devuelve null sin diálogo)
+  const [namePrompt, setNamePrompt] = useState<null | { title: string; initial?: string; placeholder?: string; okText?: string; onSubmit: (name: string) => void | Promise<void> }>(null);
+  const [namePromptValue, setNamePromptValue] = useState('');
+  const openNamePrompt = (opts: { title: string; initial?: string; placeholder?: string; okText?: string; onSubmit: (name: string) => void | Promise<void> }) => {
+    setNamePromptValue(opts.initial || '');
+    setNamePrompt(opts);
+  };
+  const submitNamePrompt = async () => {
+    if (!namePrompt) return;
+    const n = namePromptValue.trim();
+    if (!n) { message.warning('El nombre no puede estar vacío'); return; }
+    const cb = namePrompt.onSubmit;
+    setNamePrompt(null);
+    await cb(n);
+  };
   const [sortDirs, setSortDirs] = useState<Record<string, 'asc' | 'desc'>>(() => {
     try { return JSON.parse(localStorage.getItem('restbox:collectionSort') || '{}'); } catch { return {}; }
   });
@@ -84,12 +99,30 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     });
   };
   const renameRequestNode = (r: any) => {
-    const n = prompt('Nuevo nombre', r.name);
-    if (n && n !== r.name) {
-      useCollections.getState().updateRequest(r.id, { name: n });
-      const ts = useTabs.getState();
-      ts.tabs.filter(t => t.requestId === r.id).forEach(t => ts.updateTab(t.id, { request: { ...t.request, name: n } }));
-    }
+    openNamePrompt({
+      title: 'Renombrar petición', initial: r.name, placeholder: 'Nuevo nombre',
+      onSubmit: async (n) => {
+        if (n === r.name) return;
+        await useCollections.getState().updateRequest(r.id, { name: n });
+        const ts = useTabs.getState();
+        ts.tabs.filter(t => t.requestId === r.id).forEach(t => ts.updateTab(t.id, { request: { ...t.request, name: n } }));
+      },
+    });
+  };
+  const renameFolderNode = (f: Folder) => {
+    openNamePrompt({
+      title: 'Renombrar carpeta', initial: f.name, placeholder: 'Nombre de la carpeta',
+      onSubmit: async (n) => { if (n !== f.name) await useCollections.getState().renameFolder(f.id, n); },
+    });
+  };
+  const createFolderNode = (collectionId: string, parentId?: string) => {
+    openNamePrompt({
+      title: 'Nueva carpeta', placeholder: 'Nombre de la carpeta', okText: 'Crear carpeta',
+      onSubmit: async (n) => {
+        const nf = await useCollections.getState().addFolder(collectionId, n, parentId);
+        useCollections.getState().setReveal('folder:' + nf.id);
+      },
+    });
   };
   const reqTitle = (r: any) => (
     <Dropdown
@@ -191,8 +224,29 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       const buildFolder = (f: Folder): any => {
         const subFolders = [...(foldersByParent.get(f.id) || [])].sort(byName);
         const reqs = [...(reqsByFolder.get(f.id) || [])].sort(byName);
+        const folderMenuItems = isViewer ? undefined : [
+          { key: 'newSubfolder', icon: <FolderIcon size={14} />, label: 'Nueva subcarpeta', onClick: () => createFolderNode(f.collectionId, f.id) },
+          { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: f.collectionId, folderId: f.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
+          { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => renameFolderNode(f) },
+          { type: 'divider' as const },
+          { key: 'delete', icon: <Trash2 size={14} />, label: 'Eliminar carpeta', danger: true, onClick: () => {
+            Modal.confirm({
+              title: 'Eliminar carpeta',
+              content: `Se eliminará "${f.name}" y todo su contenido (subcarpetas y peticiones).`,
+              okText: 'Eliminar', okButtonProps: { danger: true }, cancelText: 'Cancelar',
+              onOk: async () => { await useCollections.getState().deleteFolder(f.id); message.success('Carpeta eliminada'); },
+            });
+          } },
+        ];
         return {
-          title: f.name,
+          title: isViewer ? f.name : (
+            <Dropdown trigger={['contextMenu']} menu={{ items: folderMenuItems }}>
+              <span
+                title="Clic derecho: opciones · Doble clic: renombrar"
+                onDoubleClick={(e) => { e.stopPropagation(); renameFolderNode(f); }}
+              >{f.name}</span>
+            </Dropdown>
+          ),
           key: 'folder:' + f.id,
           icon: <FolderIcon size={14} color="var(--rb-text-secondary)" style={{ verticalAlign: 'middle' }} />,
           children: [
@@ -211,9 +265,18 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         } },
       ] : [
         { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
-        { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => { const name = prompt('Nombre de carpeta'); if (name) useCollections.getState().addFolder(c.id, name); } },
+        { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => createFolderNode(c.id) },
         { type: 'divider' as const },
-        { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: async () => { const name = prompt('Nuevo nombre', c.name); if (name) { try { await useCollections.getState().renameCollection(c.id, name); } catch (e: any) { if (e?.status === 409) { message.warning('Alguien modificó esta colección antes. Recargando...'); const { useAuth } = await import('../stores/auth'); if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!); } else message.error(e?.message || 'Error'); } } } },
+        { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => openNamePrompt({
+          title: 'Renombrar colección', initial: c.name, placeholder: 'Nuevo nombre',
+          onSubmit: async (name) => {
+            if (name === c.name) return;
+            try { await useCollections.getState().renameCollection(c.id, name); } catch (e: any) {
+              if (e?.status === 409) { message.warning('Alguien modificó esta colección antes. Recargando...'); const { useAuth } = await import('../stores/auth'); if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!); }
+              else message.error(e?.message || 'Error');
+            }
+          },
+        }) },
         { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const nc = await useCollections.getState().duplicateCollection(c.id); if (nc) message.success('Duplicado'); } },
         { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
           const json = exportPostmanCollection(c, folders, requests);
@@ -273,6 +336,57 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       useCollections.getState().moveRequest(dragId, targetCollId, targetFolderId);
       const expand: string[] = ['coll:' + targetCollId];
       if (targetFolderId) expand.push('folder:' + targetFolderId);
+      setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
+      return;
+    }
+    if (dragKind === 'folder') {
+      const dragId = dragKey.slice(7);
+      const dragFolder = folders.find(f => f.id === dragId);
+      if (!dragFolder) return;
+      const descIds = new Set<string>();
+      const queue = [dragId];
+      while (queue.length) {
+        const cur = queue.shift() as string;
+        folders.filter(x => x.parentId === cur).forEach(x => { if (!descIds.has(x.id)) { descIds.add(x.id); queue.push(x.id); } });
+      }
+      let targetCollId: string | undefined;
+      let targetParentId: string | undefined;
+      let beforeId: string | undefined;
+      if (dropKind === 'coll') {
+        targetCollId = dropId;
+      } else if (dropKind === 'folder') {
+        const tf = folders.find(x => x.id === dropId);
+        if (!tf) return;
+        targetCollId = tf.collectionId;
+        if (info.dropPosition === 0) {
+          targetParentId = tf.id;
+        } else {
+          targetParentId = tf.parentId;
+          if (info.dropPosition === -1) {
+            beforeId = dropId;
+          } else {
+            const sibs = folders
+              .filter(x => x.id !== dragId && (x.parentId || undefined) === (tf.parentId || undefined) && x.collectionId === tf.collectionId)
+              .sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
+            const at = sibs.findIndex(x => x.id === dropId);
+            beforeId = at >= 0 ? sibs[at + 1]?.id : undefined;
+          }
+        }
+      } else if (dropKind === 'req') {
+        const tr = requests.find(x => x.id === dropId);
+        if (!tr) return;
+        targetCollId = tr.collectionId;
+        targetParentId = tr.folderId;
+      } else return;
+      if (!targetCollId) return;
+      if (targetParentId && (targetParentId === dragId || descIds.has(targetParentId))) {
+        message.warning('Una carpeta no puede moverse dentro de sí misma');
+        return;
+      }
+      if (beforeId === dragId) return;
+      useCollections.getState().moveFolder(dragId, targetParentId, targetCollId, beforeId);
+      const expand: string[] = ['coll:' + targetCollId];
+      if (targetParentId) expand.push('folder:' + targetParentId);
       setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
       return;
     }
@@ -447,7 +561,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
               children: (
                 <div>
                   <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-                    {!isViewer && <Button type="primary" icon={<Plus size={15} />} onClick={() => { const n = prompt('Nombre del entorno'); if (n) addEnv(n); }} style={{ flex: 1, height: 36, fontWeight: 600 }}>Nuevo entorno</Button>}
+                    {!isViewer && <Button type="primary" icon={<Plus size={15} />} onClick={() => openNamePrompt({ title: 'Nuevo entorno', placeholder: 'Nombre del entorno', okText: 'Crear entorno', onSubmit: async (n) => { await addEnv(n); } })} style={{ flex: 1, height: 36, fontWeight: 600 }}>Nuevo entorno</Button>}
                     <Dropdown
                       menu={{ items: [
                         { key: 'globals', icon: <Variable size={14} />, label: 'Globales', onClick: () => setGlobalsOpen(true) },
@@ -494,7 +608,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                       const menuItems = [
                         { key: 'activate', icon: <CheckCircle size={14} />, label: isActive ? 'Activo' : 'Activar', onClick: () => setActiveEnv(e.id) },
                         { key: 'edit', icon: <Pencil size={14} />, label: 'Ver variables', onClick: () => setEditingEnv(e.id) },
-                        { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => { const n = prompt('Nuevo nombre', e.name); if (n) renameEnv(e.id, n); } },
+                        { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => openNamePrompt({ title: 'Renombrar entorno', initial: e.name, placeholder: 'Nuevo nombre', onSubmit: async (n) => { if (n !== e.name) await renameEnv(e.id, n); } }) },
                         { key: 'duplicate', icon: <Copy size={14} />, label: 'Duplicar', onClick: async () => { const c = await duplicateEnv(e.id); if (c) message.success('Duplicado'); } },
                         { key: 'export', icon: <Download size={14} />, label: 'Exportar', onClick: () => exportEnv(e) },
                         { type: 'divider' as const },
@@ -598,7 +712,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
           return (
             <Space wrap>
               <Button onClick={() => setActiveEnv(env.id)} disabled={env.id === activeEnvId}>{env.id === activeEnvId ? 'Activo' : 'Activar'}</Button>
-              <Button onClick={() => { const n = prompt('Nuevo nombre', env.name); if (n) renameEnv(env.id, n); }}>Renombrar</Button>
+              <Button onClick={() => openNamePrompt({ title: 'Renombrar entorno', initial: env.name, placeholder: 'Nuevo nombre', onSubmit: async (n) => { if (n !== env.name) await renameEnv(env.id, n); } })}>Renombrar</Button>
               <Button onClick={async () => { const c = await duplicateEnv(env.id); if (c) message.success('Duplicado'); }}>Duplicar</Button>
               <Button onClick={() => exportEnv(env)}>Exportar</Button>
               <Button danger onClick={() => { setEditingEnv(null); setDeleteEnvId(env.id); }}>Eliminar</Button>
@@ -680,6 +794,22 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
             </div>
           );
         })()}
+      </Modal>
+      <Modal
+        title={namePrompt?.title || ''}
+        open={!!namePrompt}
+        okText={namePrompt?.okText || 'Guardar'}
+        cancelText="Cancelar"
+        onCancel={() => setNamePrompt(null)}
+        onOk={() => { void submitNamePrompt(); }}
+      >
+        <Input
+          autoFocus
+          value={namePromptValue}
+          placeholder={namePrompt?.placeholder}
+          onChange={e => setNamePromptValue(e.target.value)}
+          onPressEnter={() => { void submitNamePrompt(); }}
+        />
       </Modal>
       </div>
       {importing && (
