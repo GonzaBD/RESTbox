@@ -13,6 +13,7 @@ interface Props {
   showType?: boolean;
   typeOptions?: { label: string; value: string }[];
   keySuggestions?: string[];
+  collectionId?: string | null;
   footerExtra?: ReactNode;
 }
 
@@ -60,7 +61,7 @@ function SuggestInput({ value, onChange, options, placeholder, size }: {
   );
 }
 
-export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions, keySuggestions, footerExtra }: Props) {
+export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions, keySuggestions, collectionId, footerExtra }: Props) {
   const update = (id: string, patch: any) => onChange(rows.map(r => r.id === id ? { ...r, ...patch } : r));
   const remove = (id: string) => onChange(rows.filter(r => r.id !== id));
   const add = () => onChange([...rows, { id: uid(), key: '', value: '', enabled: true, description: '', type: 'text' }]);
@@ -78,7 +79,7 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
     { title: '', dataIndex: 'enabled', width: 40, render: (_: any, r: any) => <Checkbox checked={r.enabled} onChange={e => update(r.id, { enabled: e.target.checked })} /> },
     { title: 'Key', dataIndex: 'key', render: (_: any, r: any) => keySuggestions
       ? <SuggestInput size="small" value={r.key} placeholder={keyPlaceholder} options={keySuggestions} onChange={v => update(r.id, { key: v })} />
-      : <VarInput size="small" value={r.key} placeholder={keyPlaceholder} onChange={e => update(r.id, { key: e.target.value })} /> },
+      : <VarInput size="small" value={r.key} placeholder={keyPlaceholder} collectionId={collectionId} onChange={e => update(r.id, { key: e.target.value })} /> },
   ];
   if (showType) {
     columns.push({ title: 'Type', dataIndex: 'type', width: 90, render: (_: any, r: any) => (
@@ -92,9 +93,7 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
         const p = await window.api.dialog.openFile({ properties: ['openFile'] });
         if (p && p[0]) update(r.id, { value: p[0], filePath: p[0] });
       }}>...</Button>} />
-    : valueSuggestionsFor(r)
-      ? <SuggestInput size="small" value={r.value} placeholder={valuePlaceholder} options={valueSuggestionsFor(r)!} onChange={v => update(r.id, { value: v })} />
-      : <VarInput size="small" value={r.value} placeholder={valuePlaceholder} onChange={e => update(r.id, { value: e.target.value })} /> });
+    : <VarInput size="small" value={r.value} placeholder={valuePlaceholder} collectionId={collectionId} suggestions={valueSuggestionsFor(r)} onChange={e => update(r.id, { value: e.target.value })} /> });
   if (showDescription) {
     columns.push({ title: 'Description', dataIndex: 'description', render: (_: any, r: any) => <Input size="small" value={r.description} onChange={e => update(r.id, { description: e.target.value })} /> });
   }

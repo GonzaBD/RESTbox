@@ -46,6 +46,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   const [saveCollId, setSaveCollId] = useState<string | undefined>(undefined);
   const [saveFolderId, setSaveFolderId] = useState<string | undefined>(undefined);
   const [saveName, setSaveName] = useState('');
+  const [saving, setSaving] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeLang, setCodeLang] = useState('curl');
   const [showAutoHeaders, setShowAutoHeaders] = useState(false);
@@ -74,11 +75,11 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); handleSend(); }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); handleSave(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (e.shiftKey) handleSaveAs(); else void quickSave(); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [tabId]);
+  }, [tab]);
 
   if (!tab) return null;
   const r = tab.request;
@@ -158,24 +159,92 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
     }
   };
 
-  const handleSave = () => {
-    setSaveName(r.name);
+  const getDefaultDestination = () => {
     const st = useCollections.getState();
     const active = st.activeCollectionId;
     const currentCollId = r.collectionId && collections.some(c => c.id === r.collectionId) ? r.collectionId : undefined;
     const collId = currentCollId || (active && collections.some(c => c.id === active) ? active : collections[0]?.id);
-    setSaveCollId(collId);
+    let folderId: string | undefined;
     if (currentCollId) {
-      // Petición ya guardada: mostrar su ruta actual (editable).
-      const folderOk = r.folderId && allFolders.some(f => f.id === r.folderId && f.collectionId === collId);
-      setSaveFolderId(folderOk ? r.folderId : undefined);
+      // Petición ya guardada: su ruta actual.
+      folderId = r.folderId && allFolders.some(f => f.id === r.folderId && f.collectionId === collId) ? r.folderId : undefined;
     } else if (collId === active && active) {
       // Nueva petición "en el aire": default = colección/carpeta activa del árbol.
-      setSaveFolderId(st.activeFolderId || undefined);
-    } else {
-      setSaveFolderId(undefined);
+      const af = st.activeFolderId;
+      folderId = af && allFolders.some(f => f.id === af && f.collectionId === collId) ? af : undefined;
     }
+    return { collId, folderId };
+  };
+
+  const handleSaveAs = () => {
+    setSaveName(r.name);
+    const dest = getDefaultDestination();
+    setSaveCollId(dest.collId);
+    setSaveFolderId(dest.folderId);
     setSaveModal(true);
+  };
+
+  const handleSaveError = async (e: any) => {
+    if (e?.status === 409) {
+      message.warning('Alguien modificó esta petición antes. Recargando datos del servidor...');
+      const { useAuth } = await import('../stores/auth');
+      if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) {
+        const { useCollections } = await import('../stores/collections');
+        const { useEnvironments } = await import('../stores/environments');
+        await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!);
+        await useEnvironments.getState().loadRemote(useAuth.getState().currentWorkspaceId!);
+      }
+    } else {
+      message.error(e?.message || 'Error al guardar');
+    }
+  };
+
+  const persistExisting = async (name: string, collId?: string, folderId?: string) => {
+    if (!collId) { message.warning('Seleccioná una colección'); return false; }
+    const moved = r.collectionId !== collId || (r.folderId || undefined) !== (folderId || undefined);
+    try {
+      await updateSaved(r.id, { ...r, name, collectionId: collId, folderId: folderId || undefined });
+      updateTab(tabId, { request: { ...r, name, collectionId: collId, folderId: folderId || undefined }, dirty: false });
+      const st2 = useCollections.getState();
+      st2.setActiveCollection(collId);
+      st2.setActiveFolder(folderId || null);
+      if (moved) st2.setReveal('req:' + r.id);
+      message.success(moved ? 'Guardado y movido' : 'Guardado');
+      return true;
+    } catch (e: any) {
+      await handleSaveError(e);
+      return false;
+    }
+  };
+
+  const createAsRequest = async (name: string, collId?: string, folderId?: string) => {
+    if (!collId) { message.warning('Seleccioná una colección'); return false; }
+    const nr = await addRequest({ ...r, name, collectionId: collId, folderId: folderId || undefined });
+    setField({ id: nr.id, collectionId: nr.collectionId, folderId: nr.folderId, name: nr.name });
+    updateTab(tabId, { requestId: nr.id, dirty: false });
+    const st2 = useCollections.getState();
+    st2.setActiveCollection(collId);
+    st2.setActiveFolder(folderId || null);
+    st2.setReveal('req:' + nr.id);
+    const collName = collections.find(c => c.id === collId)?.name;
+    message.success(collName ? `Guardado en “${collName}”` : 'Guardado en colección');
+    return true;
+  };
+
+  const quickSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (r.collectionId) {
+        await persistExisting(r.name, r.collectionId, r.folderId);
+      } else {
+        const dest = getDefaultDestination();
+        if (!dest.collId) { message.warning('Creá primero una colección para guardar la petición'); return; }
+        await createAsRequest(r.name, dest.collId, dest.folderId);
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveCollectionOptions = () => {
@@ -216,43 +285,15 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
   };
 
   const doSave = async () => {
-    if (r.collectionId) {
-      if (!saveCollId) { message.warning('Seleccioná una colección'); return; }
-      const moved = r.collectionId !== saveCollId || (r.folderId || undefined) !== (saveFolderId || undefined);
-      try {
-        await updateSaved(r.id, { ...r, name: saveName, collectionId: saveCollId, folderId: saveFolderId || undefined });
-        updateTab(tabId, { request: { ...r, name: saveName, collectionId: saveCollId, folderId: saveFolderId || undefined }, dirty: false });
-        const st2 = useCollections.getState();
-        st2.setActiveCollection(saveCollId);
-        st2.setActiveFolder(saveFolderId || null);
-        if (moved) st2.setReveal('req:' + r.id);
-        message.success(moved ? 'Guardado y movido' : 'Guardado');
-        setSaveModal(false);
-      } catch (e: any) {
-        if (e?.status === 409) {
-          message.warning('Alguien modificó esta petición antes. Recargando datos del servidor...');
-          const { useAuth } = await import('../stores/auth');
-          if (useAuth.getState().remote && useAuth.getState().currentWorkspaceId) {
-            const { useCollections } = await import('../stores/collections');
-            const { useEnvironments } = await import('../stores/environments');
-            await useCollections.getState().loadRemote(useAuth.getState().currentWorkspaceId!);
-            await useEnvironments.getState().loadRemote(useAuth.getState().currentWorkspaceId!);
-          }
-        } else {
-          message.error(e?.message || 'Error al guardar');
-        }
-      }
-    } else {
-      if (!saveCollId) { message.warning('Seleccioná una colección'); return; }
-      const nr = await addRequest({ ...r, name: saveName, collectionId: saveCollId, folderId: saveFolderId || undefined });
-      setField({ id: nr.id, collectionId: nr.collectionId, folderId: nr.folderId, name: nr.name });
-      updateTab(tabId, { requestId: nr.id, dirty: false });
-      const st2 = useCollections.getState();
-      st2.setActiveCollection(saveCollId);
-      st2.setActiveFolder(saveFolderId || null);
-      st2.setReveal('req:' + nr.id);
-      message.success('Guardado en colección');
-      setSaveModal(false);
+    if (saving) return;
+    setSaving(true);
+    try {
+      const ok = r.collectionId
+        ? await persistExisting(saveName, saveCollId, saveFolderId)
+        : await createAsRequest(saveName, saveCollId, saveFolderId);
+      if (ok) setSaveModal(false);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -265,6 +306,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       return (
         <KVEditor
           rows={rows}
+          collectionId={r.collectionId}
           onChange={(rows) => setField({ body: { ...r.body, [field]: rows } as any })}
           showType={bt === 'multipart'}
           typeOptions={[{ label: 'Text', value: 'text' }, { label: 'File', value: 'file' }]}
@@ -339,7 +381,8 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           onPressEnter={handleSend}
         />
         <Button type="primary" size="large" icon={<Send size={16} />} loading={sending} onClick={handleSend} style={{ height: 36, fontWeight: 600, padding: '0 20px' }}>Enviar</Button>
-        <Button size="large" icon={<Save size={15} />} onClick={handleSave} style={{ height: 36, fontWeight: 600, padding: '0 16px' }}>Guardar</Button>
+        <Tooltip title="Guardar (Ctrl+S)"><Button size="large" icon={<Save size={15} />} loading={saving} onClick={() => { void quickSave(); }} style={{ height: 36, fontWeight: 600, padding: '0 16px' }}>Guardar</Button></Tooltip>
+        <Tooltip title="Guardar como… (Ctrl+Shift+S)"><Button size="large" disabled={saving} onClick={handleSaveAs} style={{ height: 36, fontWeight: 600, padding: '0 16px' }}>Guardar como</Button></Tooltip>
         <div style={{ width: 1, height: 24, background: 'rgba(128,128,128,0.35)', margin: '0 2px' }} />
         <Dropdown
           menu={{ items: [
@@ -371,6 +414,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
             children: (
               <KVEditor
                 rows={r.params || []}
+                collectionId={r.collectionId}
                 onChange={(rows) => setField({ params: rows })}
               />
             ),
@@ -382,6 +426,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
               <div>
                 <KVEditor
                   rows={r.headers || []}
+                  collectionId={r.collectionId}
                   onChange={(rows) => setField({ headers: rows })}
                   keySuggestions={['Content-Type', 'Authorization', 'Accept', 'Accept-Language', 'User-Agent', 'Cache-Control', 'X-Api-Key', 'X-Request-Id', 'Origin', 'Referer', 'Cookie']}
                   footerExtra={(
@@ -501,7 +546,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
       }}>
         <Input.TextArea rows={8} autoFocus value={curlText} onChange={e => setCurlText(e.target.value)} placeholder={"curl 'https://api.ejemplo.com/endpoint' -H 'Content-Type: application/json' -d '{...}'"} style={{ fontFamily: 'monospace', fontSize: 12 }} />
       </Modal>
-      <Modal title="Guardar petición" open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)} okText="Guardar" cancelText="Cancelar">
+      <Modal title={r.collectionId ? 'Guardar como' : 'Guardar petición'} open={saveModal} onOk={doSave} onCancel={() => setSaveModal(false)} okText={r.collectionId ? 'Guardar como' : 'Guardar'} cancelText="Cancelar" confirmLoading={saving}>
         <Input value={saveName} onChange={e => setSaveName(e.target.value)} placeholder="Nombre" style={{ marginBottom: 8 }} />
         <div style={{ fontSize: 12, color: 'var(--rb-text-muted)', marginBottom: 4 }}>Colección{r.collectionId ? ' (actual editable)' : ''}</div>
         <Select

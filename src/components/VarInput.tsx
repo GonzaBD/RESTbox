@@ -13,6 +13,7 @@ type Props = Omit<InputProps, 'value' | 'onChange'> & {
   value?: string;
   onChange?: (e: ChangeEvent<HTMLInputElement>) => void;
   collectionId?: string | null;
+  suggestions?: string[];
   style?: CSSProperties;
 };
 
@@ -40,7 +41,7 @@ function useVariableOptions(collectionId?: string | null): VarOption[] {
   }, [environments, activeId, globals, collections, activeCollectionId, collectionId]);
 }
 
-export default function VarInput({ value = '', onChange, collectionId, style, onKeyDown, onBlur, onFocus, onSelect, onKeyUp, onClick, onPressEnter, ...rest }: Props) {
+export default function VarInput({ value = '', onChange, collectionId, suggestions, style, onKeyDown, onBlur, onFocus, onSelect, onKeyUp, onClick, onPressEnter, ...rest }: Props) {
   const { token } = theme.useToken();
   const inputRef = useRef<InputRef>(null);
   const [open, setOpen] = useState(false);
@@ -51,6 +52,7 @@ export default function VarInput({ value = '', onChange, collectionId, style, on
   const [cursor, setCursor] = useState<number | null>(null);
   const [editingName, setEditingName] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const options = useVariableOptions(collectionId);
   const environments = useEnvironments(s => s.environments);
   const activeId = useEnvironments(s => s.activeId);
@@ -93,6 +95,13 @@ export default function VarInput({ value = '', onChange, collectionId, style, on
   const foundScope = displayName ? findScope(displayName) : null;
   const editScope = foundScope ?? (activeId ? 'Entorno' : 'Global');
   const showInfo = !show && (varAtCursor !== null || editingName !== null);
+  const staticMatches = suggestions?.length && suggestOpen && !open
+    ? suggestions
+        .filter(o => o !== value && o.toLowerCase().includes(value.toLowerCase()))
+        .sort((a, b) => Number(!a.toLowerCase().startsWith(value.toLowerCase())) - Number(!b.toLowerCase().startsWith(value.toLowerCase())))
+        .slice(0, 8)
+    : [];
+  const showStatic = staticMatches.length > 0 && !show && !showInfo && editingName === null;
 
   const upsertVar = (vars: KV[], name: string, val: string): KV[] => {
     const idx = vars.findIndex(v => v.enabled !== false && v.key === name);
@@ -169,6 +178,7 @@ export default function VarInput({ value = '', onChange, collectionId, style, on
     onChange?.(e);
     const pos = e.target.selectionStart ?? e.target.value.length;
     setCursor(pos);
+    setSuggestOpen(true);
     detect(e.target.value, pos);
   };
 
@@ -186,6 +196,18 @@ export default function VarInput({ value = '', onChange, collectionId, style, on
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(pos, pos);
+    });
+  };
+
+  const pickSuggestion = (option: string) => {
+    onChange?.({ target: { value: option } } as ChangeEvent<HTMLInputElement>);
+    setSuggestOpen(false);
+    requestAnimationFrame(() => {
+      const el = inputRef.current?.input;
+      if (!el) return;
+      el.focus();
+      try { el.setSelectionRange(option.length, option.length); } catch { /* noop */ }
+      setCursor(option.length);
     });
   };
 
@@ -216,9 +238,9 @@ export default function VarInput({ value = '', onChange, collectionId, style, on
         onKeyUp={e => { syncCursor(e); onKeyUp?.(e); }}
         onClick={e => { syncCursor(e); onClick?.(e); }}
         onSelect={e => { syncCursor(e); onSelect?.(e); }}
-        onFocus={e => { setFocused(true); syncCursor(e); onFocus?.(e); }}
+        onFocus={e => { setFocused(true); setSuggestOpen(true); syncCursor(e); onFocus?.(e); }}
         onPressEnter={e => { if (!show) onPressEnter?.(e); }}
-        onBlur={e => { setFocused(false); setOpen(false); onBlur?.(e); }}
+        onBlur={e => { setFocused(false); setOpen(false); setSuggestOpen(false); onBlur?.(e); }}
         style={{ width: '100%', height: '100%' }}
       />
       {show && (
@@ -247,6 +269,19 @@ export default function VarInput({ value = '', onChange, collectionId, style, on
                 <Pencil size={12} />
               </button>
             </div>
+          ))}
+        </div>
+      )}
+      {showStatic && (
+        <div style={popoverStyle}>
+          {staticMatches.map(o => (
+            <div
+              key={o}
+              onMouseDown={e => { e.preventDefault(); pickSuggestion(o); }}
+              onMouseEnter={e => { e.currentTarget.style.background = token.controlItemBgActive; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+              style={{ padding: '4px 8px', borderRadius: token.borderRadiusSM, cursor: 'pointer', fontSize: 12, color: token.colorText, fontFamily: 'monospace' }}
+            >{o}</div>
           ))}
         </div>
       )}

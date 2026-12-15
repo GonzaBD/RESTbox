@@ -76,6 +76,9 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   const [sortDirs, setSortDirs] = useState<Record<string, 'asc' | 'desc'>>(() => {
     try { return JSON.parse(localStorage.getItem('restbox:collectionSort') || '{}'); } catch { return {}; }
   });
+  const [folderSortDirs, setFolderSortDirs] = useState<Record<string, 'asc' | 'desc'>>(() => {
+    try { return JSON.parse(localStorage.getItem('restbox:folderSort') || '{}'); } catch { return {}; }
+  });
   const [globalSort, setGlobalSort] = useState<'asc' | 'desc' | null>(() => {
     try { const v = localStorage.getItem('restbox:globalSort'); return v === 'asc' || v === 'desc' ? v : null; } catch { return null; }
   });
@@ -108,6 +111,16 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       else if (next[collId] === 'asc') next[collId] = 'desc';
       else delete next[collId];
       try { localStorage.setItem('restbox:collectionSort', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  const cycleFolderSort = (folderId: string) => {
+    setFolderSortDirs(prev => {
+      const next = { ...prev };
+      if (!next[folderId]) next[folderId] = 'asc';
+      else if (next[folderId] === 'asc') next[folderId] = 'desc';
+      else delete next[folderId];
+      try { localStorage.setItem('restbox:folderSort', JSON.stringify(next)); } catch {}
       return next;
     });
   };
@@ -272,11 +285,19 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       const collFolders = [...(rootFoldersByColl.get(c.id) || [])].sort(byName);
       const collRequests = [...(rootReqsByColl.get(c.id) || [])].sort(byName);
       const children: any[] = [];
-      sortColls(collsByParent.get(c.id) || []).forEach((sc: any) => children.push(buildCollection(sc)));
+      const childColls = collsByParent.get(c.id) || [];
+      (sortDir ? [...childColls].sort(byName) : sortColls(childColls)).forEach((sc: any) => children.push(buildCollection(sc)));
       const buildFolder = (f: Folder): any => {
-        const subFolders = [...(foldersByParent.get(f.id) || [])].sort(byName);
-        const reqs = [...(reqsByFolder.get(f.id) || [])].sort(byName);
+        const folderSortDir = folderSortDirs[f.id];
+        const byNameFolder = folderSortDir === 'asc'
+          ? (a: any, b: any) => String(a.name).localeCompare(String(b.name))
+          : folderSortDir === 'desc'
+            ? (a: any, b: any) => String(b.name).localeCompare(String(a.name))
+            : byName;
+        const subFolders = [...(foldersByParent.get(f.id) || [])].sort(byNameFolder);
+        const reqs = [...(reqsByFolder.get(f.id) || [])].sort(byNameFolder);
         const folderMenuItems = isViewer ? undefined : [
+          { key: 'sortContent', icon: <ArrowUpDown size={14} />, label: folderSortDir === 'asc' ? 'Contenido Z→A' : folderSortDir === 'desc' ? 'Quitar orden del contenido' : 'Ordenar contenido A→Z', onClick: () => cycleFolderSort(f.id) },
           { key: 'newSubfolder', icon: <FolderIcon size={14} />, label: 'Nueva subcarpeta', onClick: () => createFolderNode(f.collectionId, f.id) },
           { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: f.collectionId, folderId: f.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
           { key: 'rename', icon: <Pencil size={14} />, label: 'Renombrar', onClick: () => renameFolderNode(f) },
@@ -290,14 +311,26 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
             });
           } },
         ];
+        const folderSortPill = (
+          <span
+            title={folderSortDir === 'asc' ? 'Contenido A→Z · clic para Z→A' : folderSortDir === 'desc' ? 'Contenido Z→A · clic para quitar orden' : 'Ordenar contenido de esta carpeta (subcarpetas y peticiones)'}
+            onClick={(e) => { e.stopPropagation(); cycleFolderSort(f.id); }}
+            onDoubleClick={(e) => e.stopPropagation()}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, borderRadius: 5, cursor: 'pointer', flexShrink: 0, background: folderSortDir ? 'var(--rb-primary-subtle)' : 'var(--rb-surface-hover)', border: `1px solid ${folderSortDir ? 'var(--rb-primary-border)' : 'var(--rb-border-subtle)'}` }}
+          >
+            <ArrowUpDown size={13} style={{ color: folderSortDir ? 'var(--rb-primary)' : 'var(--rb-text-secondary)' }} />
+          </span>
+        );
         return {
-          title: isViewer ? f.name : (
+          title: isViewer ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, lineHeight: '24px' }}>{f.name}{folderSortPill}</span>
+          ) : (
             <Dropdown trigger={['contextMenu']} menu={{ items: folderMenuItems }}>
               <span
                 title="Clic derecho: opciones · Doble clic: renombrar"
                 onDoubleClick={(e) => { e.stopPropagation(); renameFolderNode(f); }}
-                style={{ display: 'inline-flex', alignItems: 'center', lineHeight: '24px', cursor: 'pointer' }}
-              >{f.name}</span>
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, lineHeight: '24px', cursor: 'pointer' }}
+              >{f.name}{folderSortPill}</span>
             </Dropdown>
           ),
           key: 'folder:' + f.id,
@@ -311,7 +344,9 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       };
       collFolders.forEach(f => children.push(buildFolder(f)));
       collRequests.forEach(r => children.push({ title: reqTitle(r), key: 'req:' + r.id, icon: <File size={14} style={{ verticalAlign: 'middle' }} />, isLeaf: true }));
+      const sortMenuItem = { key: 'sortContent', icon: <ArrowUpDown size={14} />, label: sortDir === 'asc' ? 'Contenido Z→A' : sortDir === 'desc' ? 'Quitar orden del contenido' : 'Ordenar contenido A→Z', onClick: () => cycleSort(c.id) };
       const collMenuItems = isViewer ? [
+        sortMenuItem,
         { key: 'export', icon: <Download size={14} />, label: 'Export', onClick: async () => {
           const json = exportPostmanCollection(c, folders, requests);
           const fp = await window.api.dialog.saveFile({ defaultPath: c.name + '.postman_collection.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
@@ -328,6 +363,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
           useCollections.getState().setReveal('coll:' + c.id);
           message.success(`“${c.name}” ahora está en la raíz`);
         } }] : []),
+        sortMenuItem,
         { key: 'newReq', icon: <Plus size={14} />, label: 'Nueva petición', onClick: async () => { const r = await useCollections.getState().addRequest({ collectionId: c.id, name: 'Nueva petición' }); useTabs.getState().openSaved(r.id, r); } },
         { key: 'newFolder', icon: <FolderIcon size={14} />, label: 'Nueva carpeta', onClick: () => createFolderNode(c.id) },
         { type: 'divider' as const },
@@ -353,13 +389,13 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       return {
         title: (
           <Dropdown menu={{ items: collMenuItems }} trigger={['contextMenu']}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', lineHeight: '24px', cursor: 'pointer' }}>
-              <span style={{ display: 'inline' }}>{c.name}</span>
-              <span title={sortDir === 'asc' ? 'Contenido A→Z · clic para Z→A' : sortDir === 'desc' ? 'Contenido Z→A · clic para quitar orden' : 'Ordenar carpetas y peticiones de esta colección'} onClick={(e) => { e.stopPropagation(); cycleSort(c.id); }} style={{ display: 'inline-flex', cursor: 'pointer' }}>
-                <ArrowUpDown size={12} style={{ opacity: sortDir ? 1 : 0.45, color: sortDir ? 'var(--rb-primary)' : 'var(--rb-text-muted)' }} />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', lineHeight: '24px', cursor: 'pointer', maxWidth: '100%', minWidth: 0 }}>
+              <span style={{ display: 'inline-flex', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
+              <span title={sortDir === 'asc' ? 'Contenido A→Z · clic para Z→A' : sortDir === 'desc' ? 'Contenido Z→A · clic para quitar orden' : 'Ordenar contenido de esta colección (subcolecciones, carpetas y peticiones)'} onClick={(e) => { e.stopPropagation(); cycleSort(c.id); }} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 20, height: 20, borderRadius: 5, cursor: 'pointer', flexShrink: 0, background: sortDir ? 'var(--rb-primary-subtle)' : 'var(--rb-surface-hover)', border: `1px solid ${sortDir ? 'var(--rb-primary-border)' : 'var(--rb-border-subtle)'}` }}>
+                <ArrowUpDown size={13} style={{ color: sortDir ? 'var(--rb-primary)' : 'var(--rb-text-secondary)' }} />
               </span>
               <Dropdown menu={{ items: collMenuItems }} trigger={['click']}>
-                <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--rb-text-muted)' }} />
+                <MoreHorizontal size={14} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--rb-text-muted)', flexShrink: 0 }} />
               </Dropdown>
             </span>
           </Dropdown>
@@ -371,7 +407,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       };
     };
     return sortColls(rootColls).map(buildCollection);
-  }, [collections, folders, requests, sortDirs, isViewer, globalSort, manualOrder, expandedKeys]);
+  }, [collections, folders, requests, sortDirs, folderSortDirs, isViewer, globalSort, manualOrder, expandedKeys]);
 
   const handleTreeDrop = (info: any) => {
     const dragKey = String(info.dragNode?.key ?? '');
@@ -679,7 +715,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                       size="small"
                       type="text"
                       icon={<ArrowUpDown size={13} />}
-                      title={globalSort === 'asc' ? 'Colecciones A→Z (solo colecciones, no su contenido) · clic para Z→A' : globalSort === 'desc' ? 'Colecciones Z→A · clic para quitar' : 'Ordenar solo las colecciones A→Z (el contenido se ordena con la flechita de cada colección)'}
+                      title={globalSort === 'asc' ? 'Colecciones A→Z en todos los niveles (solo colecciones, no su contenido) · clic para Z→A' : globalSort === 'desc' ? 'Colecciones Z→A en todos los niveles · clic para quitar' : 'Ordenar solo las colecciones A→Z en todos los niveles (el contenido se ordena con la flechita de cada colección)'}
                       onClick={cycleGlobalSort}
                       style={globalSort ? { color: 'var(--rb-primary)' } : undefined}
                     >{globalSort === 'asc' ? 'A→Z' : globalSort === 'desc' ? 'Z→A' : 'Ordenar colecciones'}</Button>
