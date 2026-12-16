@@ -967,6 +967,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
             <>
               <Input allowClear prefix={<Search size={14} style={{ color: 'var(--rb-text-muted)' }} />} placeholder="Buscar variable por nombre, valor o descripción" value={envSearch} onChange={e => setEnvSearch(e.target.value)} style={{ marginBottom: 8 }} />
               <KVEditor
+                addLabel="Agregar variable"
                 rows={visible}
                 onChange={(nv) => {
                   const visibleIds = new Set(visible.map(r => r.id));
@@ -984,7 +985,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         })()}
       </Modal>
       <Modal title="Variables globales" open={globalsOpen} onCancel={() => setGlobalsOpen(false)} onOk={() => setGlobalsOpen(false)} width={700}>
-        <KVEditor rows={globals} onChange={setGlobals} />
+        <KVEditor rows={globals} addLabel="Agregar variable" onChange={setGlobals} />
       </Modal>
       <Modal title="Eliminar entorno" open={!!deleteEnvId} onCancel={() => setDeleteEnvId(null)} onOk={async () => {
         if (deleteEnvId) {

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from 'react-resizable-panels';
 import { Tabs, Modal, Dropdown, message } from 'antd';
 import { X, Box, Pencil, Copy, Trash2 } from 'lucide-react';
@@ -31,6 +31,15 @@ export default function MainPane() {
   const renameRef = useRef<HTMLInputElement | null>(null);
   const renameCancelRef = useRef(false);
   const renameStartedRef = useRef(0);
+  const [respCollapsed, setRespCollapsed] = useState(() => {
+    try { return localStorage.getItem('restbox:responseCollapsed') === '1'; } catch { return false; }
+  });
+  const respPanelRef = useRef<any>(null);
+  useEffect(() => {
+    try { localStorage.setItem('restbox:responseCollapsed', respCollapsed ? '1' : '0'); } catch {}
+    const panel = respPanelRef.current;
+    if (panel) { if (respCollapsed) panel.collapse(); else panel.expand(); }
+  }, [respCollapsed]);
 
   const pendingTab = tabs.find(t => t.id === pendingCloseId);
 
@@ -148,11 +157,12 @@ export default function MainPane() {
           <PanelGroup orientation="vertical" style={{ height: '100%' }}>
             <Panel defaultSize="55%" minSize="20%">
               <div style={{ height: '100%', overflow: 'auto', padding: 8 }}>
-                <RequestEditor tabId={activeTab.id} />
+                <RequestEditor tabId={activeTab.id} respCollapsed={respCollapsed} onToggleResponse={() => setRespCollapsed(v => !v)} />
               </div>
             </Panel>
             <PanelResizeHandle className="resp-handle" style={{ height: 4, background: 'rgba(128,128,128,0.35)', cursor: 'row-resize' }} />
-            <Panel defaultSize="45%" minSize="15%">
+            <Panel panelRef={respPanelRef} collapsible collapsedSize={0} defaultSize="45%" minSize="15%"
+              style={{ overflow: 'hidden', visibility: respCollapsed ? 'hidden' : 'visible' }}>
               <div style={{ height: '100%', overflow: 'auto', padding: 8 }}>
                 <ResponseViewer tabId={activeTab.id} />
               </div>

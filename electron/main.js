@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage } = require("electron");
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -36,7 +36,12 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  // En Windows/Linux la barra de menú (File, Edit, View…) se dibuja dentro del
+  // marco de la ventana: la quitamos. En macOS el menú vive en la barra del sistema.
+  if (process.platform !== "darwin") Menu.setApplicationMenu(null);
+  createWindow();
+});
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
@@ -284,6 +289,15 @@ ipcMain.handle("file:read", async (_e, filePath) => {
 ipcMain.handle("file:write", async (_e, filePath, content) => {
   try {
     fs.writeFileSync(filePath, content);
+    return true;
+  } catch (e) {
+    return false;
+  }
+});
+
+ipcMain.handle("file:writeBinary", async (_e, filePath, base64) => {
+  try {
+    fs.writeFileSync(filePath, Buffer.from(base64 || "", "base64"));
     return true;
   } catch (e) {
     return false;

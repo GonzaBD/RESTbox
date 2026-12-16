@@ -29,6 +29,41 @@
 .rb-tree .rb-tree-open > .ant-tree-node-content-wrapper:hover { background: var(--rb-primary-subtle); }
 .rb-tree .ant-tree-node-selected > .ant-tree-node-content-wrapper { background: var(--rb-primary-subtle); }
 
+/* Tablas clave/valor (parámetros, cabeceras, forms): inputs más cómodos */
+.rb-kv-table .ant-table-tbody > tr > td { padding: 5px 8px !important; vertical-align: middle; }
+.rb-kv-table .ant-input,
+.rb-kv-table .ant-input-affix-wrapper,
+.rb-kv-table .ant-input-sm { height: 32px; font-size: 13px; }
+.rb-kv-table .ant-input-affix-wrapper > input.ant-input { height: auto !important; }
+.rb-kv-table .ant-select-selector { height: 32px !important; line-height: 30px !important; font-size: 13px !important; }
+.rb-kv-table select { height: 32px; font-size: 13px; }
+.rb-kv-table .ant-btn-sm { height: 32px; }
+
+/* Indicador "API en línea": respiración sutil */
+@keyframes rb-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.82); }
+}
+.rb-live-dot { animation: rb-breathe 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .rb-live-dot { animation: none; } }
+
+/* Puntito de "tab con contenido" en el editor de request */
+.rb-tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--rb-primary); display: inline-block; margin-left: 6px; vertical-align: middle; }
+
+/* Tabs del visor de respuesta: píldoras como las pestañas de requests */
+.rb-response-tabs .ant-tabs-nav { margin: 0 0 10px !important; }
+.rb-response-tabs .ant-tabs-nav::before { border-bottom: none !important; }
+.rb-response-tabs .ant-tabs-tab { padding: 4px 10px !important; border-radius: 8px; font-size: 13px; }
+.rb-response-tabs .ant-tabs-tab:hover { background: var(--rb-surface-hover); }
+.rb-response-tabs .ant-tabs-tab-active { background: var(--rb-primary-subtle); }
+.rb-response-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--rb-primary); font-weight: 600; }
+.rb-response-tabs .ant-tabs-ink-bar { display: none; }
+.rb-response-tabs .ant-tabs-content-holder { min-width: 0; }
+
+/* Búsqueda en respuesta (decoraciones de Monaco, sin tocar el contenido) */
+.rb-search-match { background: rgba(250, 204, 21, 0.35); border-radius: 2px; }
+.rb-search-match-current { background: rgba(250, 204, 21, 0.75); outline: 1px solid rgba(217, 119, 6, 0.9); }
+
 /* Scrollbars */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--rb-border); border-radius: 4px; }

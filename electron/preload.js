@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   file: {
     read: (p) => ipcRenderer.invoke('file:read', p),
     write: (p, c) => ipcRenderer.invoke('file:write', p, c),
+    writeBinary: (p, base64) => ipcRenderer.invoke('file:writeBinary', p, base64),
   },
   shell: {
     openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),

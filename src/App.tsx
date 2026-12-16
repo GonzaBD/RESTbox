@@ -404,6 +404,7 @@ export default function App() {
               }}
             >
               <span
+                className={apiLive ? "rb-live-dot" : undefined}
                 style={{
                   width: 8,
                   height: 8,

@@ -14,6 +14,7 @@ interface Props {
   typeOptions?: { label: string; value: string }[];
   keySuggestions?: string[];
   collectionId?: string | null;
+  addLabel?: string;
   footerExtra?: ReactNode;
 }
 
@@ -61,7 +62,7 @@ function SuggestInput({ value, onChange, options, placeholder, size }: {
   );
 }
 
-export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions, keySuggestions, collectionId, footerExtra }: Props) {
+export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePlaceholder='Value', showDescription=false, showType=false, typeOptions, keySuggestions, collectionId, addLabel='Agregar', footerExtra }: Props) {
   const update = (id: string, patch: any) => onChange(rows.map(r => r.id === id ? { ...r, ...patch } : r));
   const remove = (id: string) => onChange(rows.filter(r => r.id !== id));
   const add = () => onChange([...rows, { id: uid(), key: '', value: '', enabled: true, description: '', type: 'text' }]);
@@ -79,7 +80,7 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
     { title: '', dataIndex: 'enabled', width: 40, render: (_: any, r: any) => <Checkbox checked={r.enabled} onChange={e => update(r.id, { enabled: e.target.checked })} /> },
     { title: 'Key', dataIndex: 'key', render: (_: any, r: any) => keySuggestions
       ? <SuggestInput size="small" value={r.key} placeholder={keyPlaceholder} options={keySuggestions} onChange={v => update(r.id, { key: v })} />
-      : <VarInput size="small" value={r.key} placeholder={keyPlaceholder} collectionId={collectionId} onChange={e => update(r.id, { key: e.target.value })} /> },
+      : <VarInput size="small" style={{ height: 32 }} value={r.key} placeholder={keyPlaceholder} collectionId={collectionId} onChange={e => update(r.id, { key: e.target.value })} /> },
   ];
   if (showType) {
     columns.push({ title: 'Type', dataIndex: 'type', width: 90, render: (_: any, r: any) => (
@@ -93,19 +94,38 @@ export default function KVEditor({ rows, onChange, keyPlaceholder='Key', valuePl
         const p = await window.api.dialog.openFile({ properties: ['openFile'] });
         if (p && p[0]) update(r.id, { value: p[0], filePath: p[0] });
       }}>...</Button>} />
-    : <VarInput size="small" value={r.value} placeholder={valuePlaceholder} collectionId={collectionId} suggestions={valueSuggestionsFor(r)} onChange={e => update(r.id, { value: e.target.value })} /> });
+    : <VarInput size="small" style={{ height: 32 }} value={r.value} placeholder={valuePlaceholder} collectionId={collectionId} suggestions={valueSuggestionsFor(r)} onChange={e => update(r.id, { value: e.target.value })} /> });
   if (showDescription) {
     columns.push({ title: 'Description', dataIndex: 'description', render: (_: any, r: any) => <Input size="small" value={r.description} onChange={e => update(r.id, { description: e.target.value })} /> });
   }
   columns.push({ title: '', width: 40, render: (_: any, r: any) => <Button size="small" danger icon={<Trash2 size={14} />} onClick={() => remove(r.id)} /> });
 
+  const addButton = <Button size="small" icon={<Plus size={14} />} onClick={add}>{addLabel}</Button>;
+
   return (
-    <div>
-      <Table size="small" pagination={false} locale={{ emptyText: 'Sin elementos, usá Agregar para sumar uno' }} dataSource={rows} columns={columns} rowKey="id" />
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-        <Button size="small" icon={<Plus size={14} />} onClick={add}>Agregar</Button>
-        {footerExtra}
-      </div>
+    <div className="rb-kv-table">
+      <Table
+        size="small"
+        pagination={false}
+        locale={{
+          emptyText: (
+            <div style={{ padding: '10px 0', display: 'flex', justifyContent: 'center' }}>
+              {addButton}
+            </div>
+          ),
+        }}
+        dataSource={rows}
+        columns={columns}
+        rowKey="id"
+        footer={rows.length ? () => (
+          <div style={{ display: 'flex', justifyContent: 'center' }}>{addButton}</div>
+        ) : undefined}
+      />
+      {footerExtra && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', marginTop: 8 }}>
+          {footerExtra}
+        </div>
+      )}
     </div>
   );
 }

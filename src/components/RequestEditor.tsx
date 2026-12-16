@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Input, Select, Button, Tabs, Space, message, Modal, Dropdown, Tooltip } from 'antd';
 import VarInput from './VarInput';
-import { Send, Save, Terminal, CodeXml } from 'lucide-react';
+import { Send, Save, Terminal, CodeXml, PanelBottomClose, PanelBottomOpen } from 'lucide-react';
 import Editor from '@monaco-editor/react';
 import { useTabs } from '../stores/tabs';
 import { useCollections } from '../stores/collections';
@@ -26,7 +26,7 @@ const methodColor = (m: string) => {
   return '#8c8c8c';
 };
 
-export default function RequestEditor({ tabId }: { tabId: string }) {
+export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }: { tabId: string; respCollapsed?: boolean; onToggleResponse?: () => void }) {
   const tab = useTabs(s => s.tabs.find(t => t.id === tabId));
   const updateRequest = useTabs(s => s.updateRequest);
   const setResponse = useTabs(s => s.setResponse);
@@ -307,6 +307,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         <KVEditor
           rows={rows}
           collectionId={r.collectionId}
+          addLabel={bt === 'multipart' ? 'Agregar campo multipart' : 'Agregar campo'}
           onChange={(rows) => setField({ body: { ...r.body, [field]: rows } as any })}
           showType={bt === 'multipart'}
           typeOptions={[{ label: 'Text', value: 'text' }, { label: 'File', value: 'file' }]}
@@ -367,6 +368,18 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
     }
   };
 
+  const tabLabel = (text: string, has: boolean) => (
+    <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+      {text}
+      {has && <span className="rb-tab-dot" />}
+    </span>
+  );
+  const hasParams = (r.params || []).some((p: any) => p.enabled !== false && (p.key || p.value));
+  const hasHeaders = (r.headers || []).some((h: any) => h.enabled !== false && (h.key || h.value));
+  const hasBody = r.body.type !== 'none';
+  const hasScripts = !!(r.preScript?.trim() || r.postScript?.trim());
+  const hasAuth = r.auth.type !== 'none';
+
   return (
     <div>
       {/* Top bar */}
@@ -404,29 +417,36 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
         <Tooltip title="Generar código">
           <Button size="large" icon={<CodeXml size={16} />} onClick={() => setCodeOpen(true)} style={{ height: 36 }} />
         </Tooltip>
+        {onToggleResponse && (
+          <Tooltip title={respCollapsed ? 'Mostrar panel de respuesta' : 'Ocultar panel de respuesta'}>
+            <Button size="large" icon={respCollapsed ? <PanelBottomOpen size={16} /> : <PanelBottomClose size={16} />} onClick={onToggleResponse} style={{ height: 36 }} />
+          </Tooltip>
+        )}
       </div>
 
       <Tabs
         items={[
           {
             key: 'params',
-            label: `Parámetros${(r.params || []).filter((p:any)=>p.enabled!==false&&p.key).length ? ' (' + (r.params || []).filter((p:any)=>p.enabled!==false&&p.key).length + ')' : ''}`,
+            label: tabLabel('Parámetros', hasParams),
             children: (
               <KVEditor
                 rows={r.params || []}
                 collectionId={r.collectionId}
+                addLabel="Agregar parámetro"
                 onChange={(rows) => setField({ params: rows })}
               />
             ),
           },
           {
             key: 'headers',
-            label: `Cabeceras${(r.headers || []).filter((h:any)=>h.enabled!==false&&h.key).length ? ' (' + (r.headers || []).filter((h:any)=>h.enabled!==false&&h.key).length + ')' : ''}`,
+            label: tabLabel('Cabeceras', hasHeaders),
             children: (
               <div>
                 <KVEditor
                   rows={r.headers || []}
                   collectionId={r.collectionId}
+                  addLabel="Agregar cabecera"
                   onChange={(rows) => setField({ headers: rows })}
                   keySuggestions={['Content-Type', 'Authorization', 'Accept', 'Accept-Language', 'User-Agent', 'Cache-Control', 'X-Api-Key', 'X-Request-Id', 'Origin', 'Referer', 'Cookie']}
                   footerExtra={(
@@ -455,7 +475,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           },
           {
             key: 'body',
-            label: 'Cuerpo',
+            label: tabLabel('Cuerpo', hasBody),
             children: (
               <div>
                 <Select
@@ -481,7 +501,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           },
           {
             key: 'scripts',
-            label: 'Scripts',
+            label: tabLabel('Scripts', hasScripts),
             children: (
               <div style={{ display: 'flex', gap: 8 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -497,7 +517,7 @@ export default function RequestEditor({ tabId }: { tabId: string }) {
           },
           {
             key: 'auth',
-            label: 'Autenticación',
+            label: tabLabel('Autenticación', hasAuth),
             children: (
               <div>
                 <Select
