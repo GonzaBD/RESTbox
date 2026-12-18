@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Tabs, Tag, Button, Input, Space, Table, message, Select } from "antd";
-import { ChevronDown, ChevronUp, Copy, Download, Search } from "lucide-react";
+import { ChevronDown, ChevronUp, Copy, Download, Search, WrapText } from "lucide-react";
 import Editor from "@monaco-editor/react";
 import { useTabs } from "../stores/tabs";
 import { useSettings } from "../stores/settings";
@@ -36,6 +36,14 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
   const res = tab?.response;
   const [view, setView] = useState<"pretty" | "raw">("pretty");
   const [search, setSearch] = useState("");
+  const [wordWrap, setWordWrap] = useState(() => {
+    try { return localStorage.getItem('restbox:responseWordWrap') !== '0'; } catch { return true; }
+  });
+  const toggleWordWrap = () => setWordWrap(w => {
+    const next = !w;
+    try { localStorage.setItem('restbox:responseWordWrap', next ? '1' : '0'); } catch {}
+    return next;
+  });
   const [matchIdx, setMatchIdx] = useState(0);
   const [matchCount, setMatchCount] = useState(0);
   const [editorReady, setEditorReady] = useState(false);
@@ -172,8 +180,8 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
   );
 
   const bodyTab = (
-    <div>
-      <Space style={{ display: 'flex', marginBottom: 8 }} wrap>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <Space style={{ display: 'flex', marginBottom: 8, flexShrink: 0 }} wrap>
         <Select
           value={view}
           onChange={setView}
@@ -205,6 +213,16 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
         >
           Descargar
         </Button>
+        <Button
+          size="small"
+          type={wordWrap ? 'primary' : 'default'}
+          ghost={wordWrap}
+          icon={<WrapText size={14} />}
+          title={wordWrap ? 'Ajuste de líneas activo · clic para desactivar' : 'Ajustar líneas largas al ancho del panel'}
+          onClick={toggleWordWrap}
+        >
+          Ajustar
+        </Button>
       </Space>
       {overview}
       {res.error && (
@@ -217,18 +235,22 @@ export default function ResponseViewer({ tabId }: { tabId: string }) {
           style={{ maxWidth: "100%" }}
         />
       ) : hasBody ? (
-        <Editor
-          height="360px"
-          language={isJson ? "json" : "plaintext"}
-          theme={monacoTheme} beforeMount={defineLagoonThemes}
-          value={displayBody}
-          onMount={(editor) => { editorRef.current = editor; setEditorReady(true); }}
-          options={{
-            readOnly: true,
-            minimap: { enabled: false },
-            fontSize: 13,
-          }}
-        />
+        <div style={{ flex: 1, minHeight: 160 }}>
+          <Editor
+            height="100%"
+            language={isJson ? "json" : "plaintext"}
+            theme={monacoTheme} beforeMount={defineLagoonThemes}
+            value={displayBody}
+            onMount={(editor) => { editorRef.current = editor; setEditorReady(true); }}
+            options={{
+              readOnly: true,
+              minimap: { enabled: false },
+              fontSize: 13,
+              wordWrap: wordWrap ? 'on' : 'off',
+              wrappingIndent: 'indent',
+            }}
+          />
+        </div>
       ) : (
         <div style={{ color: "var(--rb-text-muted)", padding: 16 }}>
           La respuesta no tiene cuerpo.

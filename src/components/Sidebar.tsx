@@ -54,8 +54,15 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
   };
   // Intención de drop capturada en onDragOver: rc-tree exige desplazamiento horizontal
   // para "adentro" en nodos colapsados; nosotros interpretamos el centro vertical del nodo.
-  const dragIntentRef = useRef<{ key: string; inside: boolean; startX?: number } | null>(null);
+  const dragIntentRef = useRef<{ key: string; inside: boolean; startX?: number; relY?: number } | null>(null);
   const dragKeyRef = useRef('');
+  const dropMarkerRef = useRef<HTMLElement | null>(null);
+  const clearDropMarker = () => {
+    if (dropMarkerRef.current) {
+      dropMarkerRef.current.classList.remove('rb-drop-before', 'rb-drop-after', 'rb-drop-inside');
+      dropMarkerRef.current = null;
+    }
+  };
   const dragLabelRef = useRef<HTMLDivElement | null>(null);
   const dragLabelTextRef = useRef('');
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -114,6 +121,20 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       return next;
     });
   };
+  const clearSort = (collId: string) => setSortDirs(prev => {
+    if (!prev[collId]) return prev;
+    const next = { ...prev };
+    delete next[collId];
+    try { localStorage.setItem('restbox:collectionSort', JSON.stringify(next)); } catch {}
+    return next;
+  });
+  const clearFolderSort = (folderId: string) => setFolderSortDirs(prev => {
+    if (!prev[folderId]) return prev;
+    const next = { ...prev };
+    delete next[folderId];
+    try { localStorage.setItem('restbox:folderSort', JSON.stringify(next)); } catch {}
+    return next;
+  });
   const cycleFolderSort = (folderId: string) => {
     setFolderSortDirs(prev => {
       const next = { ...prev };
@@ -279,23 +300,22 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       : manualOrder.length
         ? [...list].sort((a: any, b: any) => (collRank.get(a.id) ?? Infinity) - (collRank.get(b.id) ?? Infinity))
         : list;
+    const byOrder = (a: any, b: any) => ((a.order ?? 0) - (b.order ?? 0)) || String(a.name).localeCompare(String(b.name));
+    const sortBy = (dir: 'asc' | 'desc' | undefined, list: any[]) =>
+      dir === 'asc' ? [...list].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+        : dir === 'desc' ? [...list].sort((a, b) => String(b.name).localeCompare(String(a.name)))
+          : [...list].sort(byOrder);
     const buildCollection = (c: any): any => {
       const sortDir = sortDirs[c.id];
-      const byName = (a: any, b: any) => sortDir === 'asc' ? String(a.name).localeCompare(String(b.name)) : sortDir === 'desc' ? String(b.name).localeCompare(String(a.name)) : 0;
-      const collFolders = [...(rootFoldersByColl.get(c.id) || [])].sort(byName);
-      const collRequests = [...(rootReqsByColl.get(c.id) || [])].sort(byName);
+      const collFolders = sortBy(sortDir, rootFoldersByColl.get(c.id) || []);
+      const collRequests = sortBy(sortDir, rootReqsByColl.get(c.id) || []);
       const children: any[] = [];
       const childColls = collsByParent.get(c.id) || [];
-      (sortDir ? [...childColls].sort(byName) : sortColls(childColls)).forEach((sc: any) => children.push(buildCollection(sc)));
+      (sortDir ? sortBy(sortDir, childColls) : sortColls(childColls)).forEach((sc: any) => children.push(buildCollection(sc)));
       const buildFolder = (f: Folder): any => {
         const folderSortDir = folderSortDirs[f.id];
-        const byNameFolder = folderSortDir === 'asc'
-          ? (a: any, b: any) => String(a.name).localeCompare(String(b.name))
-          : folderSortDir === 'desc'
-            ? (a: any, b: any) => String(b.name).localeCompare(String(a.name))
-            : byName;
-        const subFolders = [...(foldersByParent.get(f.id) || [])].sort(byNameFolder);
-        const reqs = [...(reqsByFolder.get(f.id) || [])].sort(byNameFolder);
+        const subFolders = sortBy(folderSortDir, foldersByParent.get(f.id) || []);
+        const reqs = sortBy(folderSortDir, reqsByFolder.get(f.id) || []);
         const folderMenuItems = isViewer ? undefined : [
           { key: 'sortContent', icon: <ArrowUpDown size={14} />, label: folderSortDir === 'asc' ? 'Contenido Z→A' : folderSortDir === 'desc' ? 'Quitar orden del contenido' : 'Ordenar contenido A→Z', onClick: () => cycleFolderSort(f.id) },
           { key: 'newSubfolder', icon: <FolderIcon size={14} />, label: 'Nueva subcarpeta', onClick: () => createFolderNode(f.collectionId, f.id) },
@@ -409,7 +429,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     return sortColls(rootColls).map(buildCollection);
   }, [collections, folders, requests, sortDirs, folderSortDirs, isViewer, globalSort, manualOrder, expandedKeys]);
 
-  const handleTreeDrop = (info: any) => {
+  const handleTreeDrop = async (info: any) => {
     const dragKey = String(info.dragNode?.key ?? '');
     const dropKey = String(info.node?.key ?? '');
     const dragKind = dragKey.slice(0, dragKey.indexOf(':'));
@@ -422,39 +442,58 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     const relPos = info.dropToGap === false ? 0 : (typeof info.dropPosition === 'number' ? info.dropPosition - targetIndex : 1);
     const dragIntent = dragIntentRef.current;
     dragIntentRef.current = null;
-    const intentFolderId = dragIntent?.inside && String(dragIntent.key).startsWith('folder:') ? String(dragIntent.key).slice(7) : undefined;
-    const intentCollId = dragIntent?.inside && String(dragIntent.key).startsWith('coll:') ? String(dragIntent.key).slice(5) : undefined;
+    // Ancla SIEMPRE la fila bajo el mouse (no el nodo abstracto de rc-tree, que en los
+    // huecos es el anterior y corría la posición un lugar).
+    const hoverKey = String(dragIntent?.key ?? '');
+    const hoverSep = hoverKey.indexOf(':');
+    const hoverKind = hoverSep >= 0 ? hoverKey.slice(0, hoverSep) : '';
+    const hoverId = hoverSep >= 0 ? hoverKey.slice(hoverSep + 1) : '';
+    // Fallback si no hubo dragOver: usar lo que reportó rc-tree.
+    const anchorKind = hoverKind || dropKind;
+    const anchorId = hoverKind ? hoverId : dropId;
+    const pos: 'before' | 'after' | 'inside' = hoverKind
+      ? (dragIntent?.inside ? 'inside' : (dragIntent?.relY ?? 0.5) < 0.5 ? 'before' : 'after')
+      : (relPos === 0 ? 'inside' : relPos < 0 ? 'before' : 'after');
     clearHoverTimer();
     hideDragLabel();
+    clearDropMarker();
     if (dragKind === 'req') {
       const dragId = dragKey.slice(4);
       let targetCollId: string | undefined;
       let targetFolderId: string | undefined;
-      if (intentFolderId) {
-        const f = folders.find(x => x.id === intentFolderId);
+      let beforeId: string | undefined;
+      const reqSibs = (collId: string, folderId?: string) => requests
+        .filter(x => x.collectionId === collId && (x.folderId || undefined) === (folderId || undefined))
+        .sort((a, b) => ((a.order ?? 0) - (b.order ?? 0)) || a.name.localeCompare(b.name));
+      if (anchorKind === 'folder') {
+        const f = folders.find(x => x.id === anchorId);
         if (!f) return;
         targetCollId = f.collectionId;
         targetFolderId = f.id;
-      } else if (dropKind === 'coll') {
-        targetCollId = dropId;
-      } else if (dropKind === 'folder') {
-        const f = folders.find(x => x.id === dropId);
-        if (!f) return;
-        targetCollId = f.collectionId;
-        targetFolderId = relPos === 0 ? f.id : f.parentId;
-      } else if (dropKind === 'req') {
-        const tr = requests.find(x => x.id === dropId);
+        if (pos === 'before') beforeId = reqSibs(f.collectionId, f.id)[0]?.id;
+      } else if (anchorKind === 'coll') {
+        targetCollId = anchorId;
+        if (pos === 'before') beforeId = reqSibs(anchorId)[0]?.id;
+      } else if (anchorKind === 'req') {
+        const tr = requests.find(x => x.id === anchorId);
         if (!tr) return;
         targetCollId = tr.collectionId;
         targetFolderId = tr.folderId;
+        const sibs = targetCollId ? reqSibs(targetCollId, targetFolderId) : [];
+        const at = sibs.findIndex(x => x.id === tr.id);
+        // Entre requests solo se ordena: sin zona "adentro", la mitad decide antes/después.
+        if ((dragIntent?.relY ?? 0.5) < 0.5) beforeId = tr.id;
+        else if (at >= 0) beforeId = sibs[at + 1]?.id;
       } else return;
       const cur = requests.find(x => x.id === dragId);
       if (!cur || !targetCollId) return;
-      if (cur.collectionId === targetCollId && (cur.folderId || undefined) === (targetFolderId || undefined)) return;
+      // Un orden automático activo taparía el orden manual: se desactiva al soltar.
+      if (sortDirs[targetCollId]) clearSort(targetCollId);
+      if (targetFolderId && folderSortDirs[targetFolderId]) clearFolderSort(targetFolderId);
       const fromLabel = cur.folderId ? (folders.find(f => f.id === cur.folderId)?.name || 'carpeta') : (collections.find((c: any) => c.id === cur.collectionId)?.name || 'raíz');
       const toLabel = targetFolderId ? (folders.find(f => f.id === targetFolderId)?.name || 'carpeta') : (collections.find((c: any) => c.id === targetCollId)?.name || 'raíz');
-      useCollections.getState().moveRequest(dragId, targetCollId, targetFolderId);
-      message.success(`“${cur.name}” movida de ${fromLabel} → ${toLabel}`, 4);
+      const ok = await useCollections.getState().moveRequest(dragId, targetCollId, targetFolderId, beforeId);
+      if (ok) message.success(`“${cur.name}” movida de ${fromLabel} → ${toLabel}`, 4);
       const expand: string[] = ['coll:' + targetCollId];
       if (targetFolderId) expand.push('folder:' + targetFolderId);
       setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
@@ -473,33 +512,33 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       let targetCollId: string | undefined;
       let targetParentId: string | undefined;
       let beforeId: string | undefined;
-      if (intentFolderId) {
-        const tf = folders.find(x => x.id === intentFolderId);
+      const sibsOf = (collId: string, parentId?: string) => folders
+        .filter(x => x.id !== dragId && x.collectionId === collId && (x.parentId || undefined) === (parentId || undefined))
+        .sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
+      if (anchorKind === 'folder') {
+        const tf = folders.find(x => x.id === anchorId);
         if (!tf) return;
         targetCollId = tf.collectionId;
-        targetParentId = tf.id;
-      } else if (dropKind === 'coll') {
-        targetCollId = dropId;
-      } else if (dropKind === 'folder') {
-        const tf = folders.find(x => x.id === dropId);
-        if (!tf) return;
-        targetCollId = tf.collectionId;
-        if (relPos === 0) {
+        if (pos === 'inside') {
           targetParentId = tf.id;
         } else {
           targetParentId = tf.parentId;
-          if (relPos === -1) {
-            beforeId = dropId;
+          if (pos === 'before') {
+            beforeId = tf.id;
           } else {
-            const sibs = folders
-              .filter(x => x.id !== dragId && (x.parentId || undefined) === (tf.parentId || undefined) && x.collectionId === tf.collectionId)
-              .sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
-            const at = sibs.findIndex(x => x.id === dropId);
+            const sibs = sibsOf(tf.collectionId, tf.parentId);
+            const at = sibs.findIndex(x => x.id === tf.id);
             beforeId = at >= 0 ? sibs[at + 1]?.id : undefined;
           }
         }
-      } else if (dropKind === 'req') {
-        const tr = requests.find(x => x.id === dropId);
+      } else if (anchorKind === 'coll') {
+        targetCollId = anchorId;
+        if (pos === 'before') {
+          const first = sibsOf(anchorId)[0];
+          if (first) beforeId = first.id;
+        }
+      } else if (anchorKind === 'req') {
+        const tr = requests.find(x => x.id === anchorId);
         if (!tr) return;
         targetCollId = tr.collectionId;
         targetParentId = tr.folderId;
@@ -510,10 +549,13 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
         return;
       }
       if (beforeId === dragId) return;
+      // Un orden automático activo taparía el orden manual: se desactiva al soltar.
+      if (sortDirs[targetCollId]) clearSort(targetCollId);
+      if (targetParentId && folderSortDirs[targetParentId]) clearFolderSort(targetParentId);
       const folderFrom = dragFolder.parentId ? (folders.find(f => f.id === dragFolder.parentId)?.name || 'carpeta') : (collections.find((c: any) => c.id === dragFolder.collectionId)?.name || 'raíz');
       const folderTo = targetParentId ? (folders.find(f => f.id === targetParentId)?.name || 'carpeta') : (collections.find((c: any) => c.id === targetCollId)?.name || 'raíz');
-      useCollections.getState().moveFolder(dragId, targetParentId, targetCollId, beforeId);
-      message.success(`“${dragFolder.name}” movida de ${folderFrom} → ${folderTo}`, 4);
+      const ok = await useCollections.getState().moveFolder(dragId, targetParentId, targetCollId, beforeId);
+      if (ok) message.success(`“${dragFolder.name}” movida de ${folderFrom} → ${folderTo}`, 4);
       const expand: string[] = ['coll:' + targetCollId];
       if (targetParentId) expand.push('folder:' + targetParentId);
       setExpandedKeys(prev => Array.from(new Set([...(prev || []), ...expand])));
@@ -531,23 +573,21 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     }
     let newParentId: string | undefined;
     let insertMode: 'append' | 'before' | 'after' = 'append';
-    let anchorId: string | undefined;
-    if (intentCollId) {
-      newParentId = intentCollId;
-    } else if (dropKind === 'coll') {
-      const tc = collections.find((c: any) => c.id === dropId);
+    let anchorCollId: string | undefined;
+    if (anchorKind === 'coll') {
+      const tc = collections.find((c: any) => c.id === anchorId);
       if (!tc) return;
-      if (relPos === 0) {
+      if (pos === 'inside') {
         newParentId = tc.id;
       } else {
         newParentId = tc.parentId || undefined;
-        anchorId = tc.id;
-        insertMode = relPos === -1 ? 'before' : 'after';
+        anchorCollId = tc.id;
+        insertMode = pos === 'before' ? 'before' : 'after';
       }
     } else return;
     if (newParentId === dragId) return;
     if (newParentId && descIds.has(newParentId)) { message.warning('Una colección no puede anidarse dentro de sí misma'); return; }
-    if (anchorId === dragId) return;
+    if (anchorCollId === dragId) return;
 
     const rank = new Map(manualOrder.map((id, i) => [id, i]));
     const current = [...collections].sort((a: any, b: any) => {
@@ -558,13 +598,15 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
     }).map((c: any) => c.id);
     const from = current.indexOf(dragId);
     if (from < 0) return;
+    const prevOrder = current.join('|');
     current.splice(from, 1);
     let insertAt = current.length;
-    if (insertMode !== 'append' && anchorId) {
-      const ai = current.indexOf(anchorId);
+    if (insertMode !== 'append' && anchorCollId) {
+      const ai = current.indexOf(anchorCollId);
       if (ai >= 0) insertAt = insertMode === 'before' ? ai : ai + 1;
     }
     current.splice(insertAt, 0, dragId);
+    const reordered = prevOrder !== current.join('|');
     saveManualOrder(current);
     if (globalSort) {
       setGlobalSort(null);
@@ -576,7 +618,7 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
       const collFrom = oldParentId ? (collections.find((c: any) => c.id === oldParentId)?.name || 'colección') : 'raíz';
       const collTo = newParentId ? (collections.find((c: any) => c.id === newParentId)?.name || 'colección') : 'raíz';
       message.success(`“${dragColl.name}” movida de ${collFrom} → ${collTo}`, 4);
-    } else {
+    } else if (reordered) {
       message.success(`“${dragColl.name}” reordenada`, 4);
     }
     const expand: string[] = ['coll:' + dragId];
@@ -751,10 +793,25 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                             if (r && r.height > 0) {
                               relY = (ev.clientY - r.top) / r.height;
                               const movedRight = typeof startX === 'number' && ev.clientX - startX >= 16;
-                              inside = relY >= 0.12 && (relY <= 0.88 || movedRight);
+                              const isFolderDrag = dragKeyRef.current.startsWith('folder:');
+                              // Carpetas: anidar solo con gesto horizontal explícito (el resto reordena por mitad).
+                              // Requests: centro de la fila = adentro.
+                              inside = isFolderDrag
+                                ? movedRight
+                                : (relY >= 0.3 && relY <= 0.7) || (movedRight && relY >= 0.3);
                             }
                           } catch { /* noop */ }
-                          dragIntentRef.current = { key, inside, startX };
+                          dragIntentRef.current = { key, inside, startX, relY };
+                          // Marcador propio: línea arriba / abajo o caja "adentro" según lo que va a pasar.
+                          const rowEl = (ev?.target?.closest?.('.ant-tree-treenode') || null) as HTMLElement | null;
+                          if (dropMarkerRef.current && dropMarkerRef.current !== rowEl) clearDropMarker();
+                          if (rowEl) {
+                            dropMarkerRef.current = rowEl;
+                            rowEl.classList.remove('rb-drop-before', 'rb-drop-after', 'rb-drop-inside');
+                            // Sobre una request nunca hay "adentro": solo antes/después por mitad.
+                            const markerInside = inside && !key.startsWith('req:');
+                            rowEl.classList.add(markerInside ? 'rb-drop-inside' : relY < 0.5 ? 'rb-drop-before' : 'rb-drop-after');
+                          }
                           if (key && dragKeyRef.current) showDragLabel(ev.clientX, ev.clientY, describeDrop(dragKeyRef.current, key, inside, relY));
                           if ((key.startsWith('folder:') || key.startsWith('coll:')) && !expandedKeys.includes(key)) {
                             if (hoverKeyRef.current !== key) {
@@ -769,12 +826,13 @@ export default function Sidebar({ runnerOpen, setRunnerOpen, wsOpen, setWsOpen }
                             clearHoverTimer();
                           }
                         }}
-                        onDragLeave={() => { clearHoverTimer(); hideDragLabel(); }}
+                        onDragLeave={() => { clearHoverTimer(); hideDragLabel(); clearDropMarker(); }}
                         onDragEnd={() => {
                           dragIntentRef.current = null;
                           dragKeyRef.current = '';
                           clearHoverTimer();
                           hideDragLabel();
+                          clearDropMarker();
                           dragLabelTextRef.current = '';
                         }}
                         onDrop={handleTreeDrop}

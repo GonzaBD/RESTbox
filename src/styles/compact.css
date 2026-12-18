@@ -29,6 +29,18 @@
 .rb-tree .rb-tree-open > .ant-tree-node-content-wrapper:hover { background: var(--rb-primary-subtle); }
 .rb-tree .ant-tree-node-selected > .ant-tree-node-content-wrapper { background: var(--rb-primary-subtle); }
 
+/* Indicador de drop propio: refleja la decisión real (antes / después / adentro) */
+.rb-tree .ant-tree-drop-indicator { display: none !important; }
+.rb-tree .ant-tree-treenode.rb-drop-before { box-shadow: inset 0 2px 0 0 var(--rb-primary); }
+.rb-tree .ant-tree-treenode.rb-drop-after { box-shadow: inset 0 -2px 0 0 var(--rb-primary); }
+.rb-tree .ant-tree-treenode.rb-drop-inside > .ant-tree-node-content-wrapper {
+  background: var(--rb-primary-subtle);
+  outline: 1.5px dashed var(--rb-primary-border);
+  outline-offset: -1px;
+  border-radius: 6px;
+}
+.rb-tree .ant-tree-treenode.rb-drop-inside > .ant-tree-switcher { color: var(--rb-primary); }
+
 /* Tablas clave/valor (parámetros, cabeceras, forms): inputs más cómodos */
 .rb-kv-table .ant-table-tbody > tr > td { padding: 5px 8px !important; vertical-align: middle; }
 .rb-kv-table .ant-input,
@@ -51,14 +63,25 @@
 .rb-tab-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--rb-primary); display: inline-block; margin-left: 6px; vertical-align: middle; }
 
 /* Tabs del visor de respuesta: píldoras como las pestañas de requests */
-.rb-response-tabs .ant-tabs-nav { margin: 0 0 10px !important; }
+.rb-response-tabs { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.rb-response-tabs .ant-tabs-nav { margin: 0 0 10px !important; flex-shrink: 0; }
 .rb-response-tabs .ant-tabs-nav::before { border-bottom: none !important; }
 .rb-response-tabs .ant-tabs-tab { padding: 4px 10px !important; border-radius: 8px; font-size: 13px; }
 .rb-response-tabs .ant-tabs-tab:hover { background: var(--rb-surface-hover); }
 .rb-response-tabs .ant-tabs-tab-active { background: var(--rb-primary-subtle); }
 .rb-response-tabs .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--rb-primary); font-weight: 600; }
 .rb-response-tabs .ant-tabs-ink-bar { display: none; }
-.rb-response-tabs .ant-tabs-content-holder { min-width: 0; }
+/* AntD v6: el área de panes es ant-tabs-body-holder > ant-tabs-body y cada pane ant-tabs-content */
+.rb-response-tabs .ant-tabs-body-holder { flex: 1; min-height: 0; min-width: 0; }
+.rb-response-tabs .ant-tabs-body { height: 100%; }
+.rb-response-tabs .ant-tabs-content { height: 100%; }
+
+/* Editor de request a altura completa: el divisor redimensiona el contenido, no solo el panel */
+.rb-req-tabs { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.rb-req-tabs > .ant-tabs-nav { flex-shrink: 0; margin-bottom: 8px; }
+.rb-req-tabs .ant-tabs-body-holder { flex: 1; min-height: 0; }
+.rb-req-tabs .ant-tabs-body { height: 100%; }
+.rb-req-tabs .ant-tabs-content { height: 100%; }
 
 /* Búsqueda en respuesta (decoraciones de Monaco, sin tocar el contenido) */
 .rb-search-match { background: rgba(250, 204, 21, 0.35); border-radius: 2px; }

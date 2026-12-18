@@ -329,7 +329,7 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
     const lang = bt === 'json' ? 'json' : bt === 'xml' ? 'xml' : bt === 'html' ? 'html' : bt === 'js' ? 'javascript' : 'plaintext';
     return (
       <Editor
-        height="300px"
+        height="100%"
         language={lang}
         theme={monacoTheme} beforeMount={defineLagoonThemes}
         value={r.body.raw || ''}
@@ -381,9 +381,9 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
   const hasAuth = r.auth.type !== 'none';
 
   return (
-    <div>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       {/* Top bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, width: '100%' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, width: '100%', flexShrink: 0 }}>
         <Select value={r.method} onChange={v => setField({ method: v })} options={METHODS.map(m => ({ value: m, label: <span style={{ color: methodColor(m), fontWeight: 600 }}>{m}</span> }))} style={{ width: 96, height: 36 }} />
         <VarInput
           value={r.url}
@@ -425,6 +425,7 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
       </div>
 
       <Tabs
+        className="rb-req-tabs"
         items={[
           {
             key: 'params',
@@ -477,7 +478,7 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
             key: 'body',
             label: tabLabel('Cuerpo', hasBody),
             children: (
-              <div>
+              <div style={{ height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
                 <Select
                   value={bodyType}
                   onChange={(v) => { setBodyType(v); setField({ body: { ...r.body, type: v } }); }}
@@ -493,9 +494,11 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
                     { value: 'multipart', label: 'Formulario Multipart' },
                     { value: 'binary', label: 'Binario' },
                   ]}
-                  style={{ marginBottom: 8, width: 220 }}
+                  style={{ marginBottom: 8, width: 220, flexShrink: 0 }}
                 />
-                {bodyContent()}
+                <div style={{ flex: 1, minHeight: 160 }}>
+                  {bodyContent()}
+                </div>
               </div>
             ),
           },
@@ -503,14 +506,18 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
             key: 'scripts',
             label: tabLabel('Scripts', hasScripts),
             children: (
-              <div style={{ display: 'flex', gap: 8 }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ marginBottom: 4, fontWeight: 600 }}>Pre-request Script</div>
-                  <Editor height="220px" language="javascript" theme={monacoTheme} beforeMount={defineLagoonThemes} value={r.preScript || ''} onChange={(v) => setField({ preScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+              <div style={{ display: 'flex', gap: 8, height: '100%', minHeight: 0 }}>
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                  <div style={{ marginBottom: 4, fontWeight: 600, flexShrink: 0 }}>Pre-request Script</div>
+                  <div style={{ flex: 1, minHeight: 160 }}>
+                    <Editor height="100%" language="javascript" theme={monacoTheme} beforeMount={defineLagoonThemes} value={r.preScript || ''} onChange={(v) => setField({ preScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                  </div>
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ marginBottom: 4, fontWeight: 600 }}>Post-response Script</div>
-                  <Editor height="220px" language="javascript" theme={monacoTheme} beforeMount={defineLagoonThemes} value={r.postScript || ''} onChange={(v) => setField({ postScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                  <div style={{ marginBottom: 4, fontWeight: 600, flexShrink: 0 }}>Post-response Script</div>
+                  <div style={{ flex: 1, minHeight: 160 }}>
+                    <Editor height="100%" language="javascript" theme={monacoTheme} beforeMount={defineLagoonThemes} value={r.postScript || ''} onChange={(v) => setField({ postScript: v || '' })} options={{ minimap: { enabled: false }, fontSize: 12 }} />
+                  </div>
                 </div>
               </div>
             ),

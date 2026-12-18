@@ -188,6 +188,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // El refresh token ya no vale: volver al login en vez de quedar "logueado" sin poder guardar.
+    const onExpired = () => {
+      useAuth.getState().remoteLogout();
+      message.warning('Tu sesión expiró. Iniciá sesión de nuevo.');
+    };
+    window.addEventListener("restbox:session-expired", onExpired);
+    return () => window.removeEventListener("restbox:session-expired", onExpired);
+  }, []);
+
+  useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
         e.preventDefault();

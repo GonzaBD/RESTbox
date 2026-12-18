@@ -5,6 +5,20 @@ import { storage } from '../services/storage';
 import { remoteApi } from '../services/remoteApi';
 import { message } from 'antd';
 
+// Calcula el "order" para insertar en sibs[idx] sin renumerar a todos los hermanos.
+// Si no hay hueco entero entre vecinos, pide renumeración.
+function computeOrder(sibs: { order?: number }[], idx: number): { order: number; renumber: boolean } {
+  const prev = sibs[idx - 1];
+  const next = sibs[idx + 1];
+  const po = prev?.order ?? 0;
+  const no = next?.order ?? 0;
+  if (!prev && !next) return { order: 10, renumber: false };
+  if (!prev) return { order: no - 10, renumber: false };
+  if (!next) return { order: po + 10, renumber: false };
+  if (no - po >= 2) return { order: Math.floor((po + no) / 2), renumber: false };
+  return { order: 0, renumber: true };
+}
+
 interface State {
   collections: Collection[];
   folders: Folder[];
@@ -33,12 +47,12 @@ interface State {
   addFolder: (collectionId: string, name: string, parentId?: string) => Promise<Folder>;
   deleteFolder: (id: string) => Promise<void>;
   renameFolder: (id: string, name: string) => Promise<void>;
-  moveFolder: (id: string, parentId: string | undefined, collectionId: string, beforeId?: string) => Promise<void>;
+  moveFolder: (id: string, parentId: string | undefined, collectionId: string, beforeId?: string) => Promise<boolean>;
   addRequest: (req: Partial<ApiRequest> & { collectionId?: string; folderId?: string }) => Promise<ApiRequest>;
   updateRequest: (id: string, patch: Partial<ApiRequest>) => Promise<void>;
   deleteRequest: (id: string) => Promise<void>;
   duplicateRequest: (id: string) => Promise<ApiRequest | undefined>;
-  moveRequest: (id: string, collectionId?: string, folderId?: string) => Promise<void>;
+  moveRequest: (id: string, collectionId?: string, folderId?: string, beforeId?: string) => Promise<boolean>;
   importCollection: (coll: any, folders: any[], requests: any[]) => Promise<void>;
 }
 
@@ -98,7 +112,7 @@ export const useCollections = create<State>((set, get) => ({
             params: r.params || [], pathParams: r.path_params || [], headers: r.headers || [],
             auth: r.auth || { type: 'none' }, body: r.body || { type: 'none' }, config: r.config || {},
             preScript: r.pre_script, postScript: r.post_script, tests: r.tests,
-            collectionId: c.id, folderId: r.folder_id || undefined,
+            collectionId: c.id, folderId: r.folder_id || undefined, order: r.order ?? 0,
             createdAt: new Date(r.created_at).getTime(), updatedAt: new Date(r.updated_at).getTime(),
           });
         }
@@ -214,10 +228,11 @@ export const useCollections = create<State>((set, get) => ({
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     let id = uid();
+    const sibFolders = get().folders.filter(f => f.collectionId === collectionId && (f.parentId || undefined) === (parentId || undefined));
+    const order = sibFolders.length ? Math.max(...sibFolders.map(f => f.order || 0)) + 10 : 10;
     if (auth.remote) {
-      try { const rf = await remoteApi.createFolder(collectionId, { name, parentId }); id = rf.id; } catch (e) { console.error('remote addFolder failed', e); }
+      try { const rf = await remoteApi.createFolder(collectionId, { name, parentId, order }); id = rf.id; } catch (e) { console.error('remote addFolder failed', e); }
     }
-    const order = get().folders.filter(f => f.collectionId === collectionId && (f.parentId || undefined) === (parentId || undefined)).length * 10;
     const f: Folder = { id, name, collectionId, parentId, order };
     set(s => ({ folders: [...s.folders, f] }));
     get().save();
@@ -260,7 +275,7 @@ export const useCollections = create<State>((set, get) => ({
     const auth = useAuth.getState();
     const all = get().folders;
     const drag = all.find(f => f.id === id);
-    if (!drag) return;
+    if (!drag) return false;
     const descendants = new Set<string>();
     const queue = [id];
     while (queue.length) {
@@ -270,7 +285,7 @@ export const useCollections = create<State>((set, get) => ({
     const newParentId = parentId || undefined;
     if (newParentId && (newParentId === id || descendants.has(newParentId))) {
       message.warning('Una carpeta no puede moverse dentro de sí misma');
-      return;
+      return false;
     }
     const subtreeIds = new Set([id, ...descendants]);
     const crossCollection = drag.collectionId !== collectionId;
@@ -280,13 +295,21 @@ export const useCollections = create<State>((set, get) => ({
     let idx = beforeId ? sibs.findIndex(f => f.id === beforeId) : sibs.length;
     if (idx < 0) idx = sibs.length;
     sibs.splice(idx, 0, drag);
-    const orderOf = new Map(sibs.map((f, i) => [f.id, (i + 1) * 10]));
+    // Un solo PATCH para el elemento movido; renumerar solo si no hay hueco.
+    const { order: newOrder, renumber } = computeOrder(sibs, idx);
+    const orderOf = renumber
+      ? new Map(sibs.map((f, i) => [f.id, (i + 1) * 10]))
+      : new Map<string, number>([[id, newOrder]]);
+    const changed = crossCollection || (drag.parentId || undefined) !== (newParentId || undefined) || (drag.order || 0) !== (orderOf.get(id) ?? drag.order);
+    if (!changed) return false;
     if (auth.remote) {
       try {
         await remoteApi.updateFolder(id, { parentId: newParentId ?? null, collectionId, order: orderOf.get(id) });
-        for (const s of sibs) {
-          if (s.id !== id && s.order !== orderOf.get(s.id)) {
-            try { await remoteApi.updateFolder(s.id, { order: orderOf.get(s.id) }); } catch (e) { console.error('remote moveFolder sibling order failed', e); }
+        if (renumber) {
+          for (const s of sibs) {
+            if (s.id !== id && s.order !== orderOf.get(s.id)) {
+              try { await remoteApi.updateFolder(s.id, { order: orderOf.get(s.id) }); } catch (e) { console.error('remote moveFolder sibling order failed', e); }
+            }
           }
         }
         if (crossCollection) {
@@ -326,11 +349,14 @@ export const useCollections = create<State>((set, get) => ({
       return { folders, requests };
     });
     get().save();
+    return true;
   },
   addRequest: async (req) => {
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
     let id = uid();
+    const siblings = get().requests.filter(r => r.collectionId === req.collectionId && (r.folderId || undefined) === (req.folderId || undefined));
+    const order = req.order ?? (siblings.length ? Math.max(...siblings.map(r => r.order ?? 0)) + 10 : 10);
     if (auth.remote && req.collectionId) {
       try {
         const remote = await remoteApi.createRequest(req.collectionId, {
@@ -344,6 +370,7 @@ export const useCollections = create<State>((set, get) => ({
           body: req.body || { type: 'none' },
           config: req.config || {},
           folderId: req.folderId,
+          order,
           preScript: req.preScript,
           postScript: req.postScript,
           tests: req.tests,
@@ -364,6 +391,7 @@ export const useCollections = create<State>((set, get) => ({
       config: req.config || { timeout: 30000, followRedirects: true },
       collectionId: req.collectionId,
       folderId: req.folderId,
+      order,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       preScript: req.preScript,
@@ -420,14 +448,50 @@ export const useCollections = create<State>((set, get) => ({
       tests: r.tests,
     });
   },
-  moveRequest: async (id, collectionId, folderId) => {
+  moveRequest: async (id, collectionId, folderId, beforeId) => {
     const { useAuth } = await import('./auth');
     const auth = useAuth.getState();
+    const all = get().requests;
+    const drag = all.find(r => r.id === id);
+    if (!drag) return false;
+    const targetCollId = collectionId ?? drag.collectionId;
+    const targetFolderId = folderId;
+    const sibs = all
+      .filter(r => r.id !== id && r.collectionId === targetCollId && (r.folderId || undefined) === (targetFolderId || undefined))
+      .sort((a, b) => ((a.order ?? 0) - (b.order ?? 0)) || a.name.localeCompare(b.name));
+    let idx = beforeId ? sibs.findIndex(r => r.id === beforeId) : sibs.length;
+    if (idx < 0) idx = sibs.length;
+    sibs.splice(idx, 0, drag);
+    // Un solo PATCH para la petición movida; renumerar solo si no hay hueco.
+    const { order: newOrder, renumber } = computeOrder(sibs, idx);
+    const orderOf = renumber
+      ? new Map(sibs.map((r, i) => [r.id, (i + 1) * 10]))
+      : new Map<string, number>([[id, newOrder]]);
+    const changed = drag.collectionId !== targetCollId
+      || (drag.folderId || undefined) !== (targetFolderId || undefined)
+      || (drag.order ?? 0) !== orderOf.get(id);
+    if (!changed) return false;
     if (auth.remote) {
-      try { await remoteApi.updateRequest(id, { collectionId, folderId: folderId ?? null }); } catch (e) { console.error('remote moveRequest failed', e); message.error('No se pudo mover la petición en el servidor'); }
+      try {
+        await remoteApi.updateRequest(id, { collectionId: targetCollId, folderId: targetFolderId ?? null, order: orderOf.get(id) });
+        if (renumber) {
+          for (const s of sibs) {
+            if (s.id !== id && (s.order ?? 0) !== orderOf.get(s.id)) {
+              try { await remoteApi.updateRequest(s.id, { order: orderOf.get(s.id) }); } catch (e) { console.error('remote request order failed', e); }
+            }
+          }
+        }
+      } catch (e) { console.error('remote moveRequest failed', e); message.error('No se pudo mover la petición en el servidor'); }
     }
-    set(s => ({ requests: s.requests.map(r => r.id === id ? { ...r, collectionId, folderId } : r) }));
+    set(s => ({
+      requests: s.requests.map(r => {
+        if (r.id === id) return { ...r, collectionId: targetCollId, folderId: targetFolderId, order: orderOf.get(id) };
+        if (orderOf.has(r.id) && (r.order ?? 0) !== orderOf.get(r.id)) return { ...r, order: orderOf.get(r.id) as number };
+        return r;
+      }),
+    }));
     get().save();
+    return true;
   },
   importCollection: async (coll, folders, requests) => {
     const { useAuth } = await import('./auth');

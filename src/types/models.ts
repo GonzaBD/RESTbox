@@ -60,6 +60,7 @@ export interface ApiRequest {
   // meta
   collectionId?: string;
   folderId?: string;
+  order?: number;
   createdAt: number;
   updatedAt: number;
 }
