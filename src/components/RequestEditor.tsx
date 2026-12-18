@@ -36,6 +36,9 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
   const allFolders = useCollections(s => s.folders);
   const addRequest = useCollections(s => s.addRequest);
   const updateSaved = useCollections(s => s.updateRequest);
+  // Petición viva del store: refleja movimientos hechos en el árbol (DnD, subcolecciones, sync remoto).
+  const tabReqId = tab?.requestId;
+  const savedLive = useCollections(s => (tabReqId ? s.requests.find(x => x.id === tabReqId) : undefined));
 
   const [sending, setSending] = useState(false);
   const [bodyType, setBodyType] = useState(tab?.request.body.type || 'none');
@@ -159,15 +162,19 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
     }
   };
 
+  // Ubicación actual real: la del store manda sobre la copia de la pestaña.
+  const liveCollId = savedLive?.collectionId || r.collectionId;
+  const liveFolderId = savedLive ? savedLive.folderId : r.folderId;
+
   const getDefaultDestination = () => {
     const st = useCollections.getState();
     const active = st.activeCollectionId;
-    const currentCollId = r.collectionId && collections.some(c => c.id === r.collectionId) ? r.collectionId : undefined;
+    const currentCollId = liveCollId && collections.some(c => c.id === liveCollId) ? liveCollId : undefined;
     const collId = currentCollId || (active && collections.some(c => c.id === active) ? active : collections[0]?.id);
     let folderId: string | undefined;
     if (currentCollId) {
       // Petición ya guardada: su ruta actual.
-      folderId = r.folderId && allFolders.some(f => f.id === r.folderId && f.collectionId === collId) ? r.folderId : undefined;
+      folderId = liveFolderId && allFolders.some(f => f.id === liveFolderId && f.collectionId === collId) ? liveFolderId : undefined;
     } else if (collId === active && active) {
       // Nueva petición "en el aire": default = colección/carpeta activa del árbol.
       const af = st.activeFolderId;
@@ -201,7 +208,7 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
 
   const persistExisting = async (name: string, collId?: string, folderId?: string) => {
     if (!collId) { message.warning('Seleccioná una colección'); return false; }
-    const moved = r.collectionId !== collId || (r.folderId || undefined) !== (folderId || undefined);
+    const moved = liveCollId !== collId || (liveFolderId || undefined) !== (folderId || undefined);
     try {
       await updateSaved(r.id, { ...r, name, collectionId: collId, folderId: folderId || undefined });
       updateTab(tabId, { request: { ...r, name, collectionId: collId, folderId: folderId || undefined }, dirty: false });
@@ -235,8 +242,9 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
     if (saving) return;
     setSaving(true);
     try {
-      if (r.collectionId) {
-        await persistExisting(r.name, r.collectionId, r.folderId);
+      if (liveCollId) {
+        // Guarda tal cual está AHORA (aunque la hayan movido desde el árbol).
+        await persistExisting(r.name, liveCollId, liveFolderId);
       } else {
         const dest = getDefaultDestination();
         if (!dest.collId) { message.warning('Creá primero una colección para guardar la petición'); return; }
