@@ -117,8 +117,11 @@ export default function RequestEditor({ tabId, respCollapsed, onToggleResponse }
         message.warning('Variables sin resolver: ' + unresolved.join(', ') + '. Activá un entorno que las contenga.');
       }
       console.log('Resolved URL:', resolved.url, 'activeEnv:', envStore.active()?.name);
-      const sslVerify = (r.config as any)?.verifySSL ?? useSettings.getState().verifySSL;
-      const toSend = { ...resolved, config: { ...((resolved as any).config || {}), verifySSL: sslVerify } };
+      const cfg = useSettings.getState();
+      const sslVerify = (r.config as any)?.verifySSL ?? cfg.verifySSL;
+      // Timeout global de Ajustes (manda sobre cualquier timeout propio de la petición).
+      const timeout = cfg.requestTimeout || 30000;
+      const toSend = { ...resolved, config: { ...((resolved as any).config || {}), verifySSL: sslVerify, timeout } };
       const res = await window.api.http.send(toSend);
       if (res.status === 0 && /certificate/i.test(res.error || '')) {
         message.warning('Error de certificado SSL. Si trabajás contra localhost o un entorno de desarrollo, desactivá «Verificar certificados SSL» en Configuración.', 8);

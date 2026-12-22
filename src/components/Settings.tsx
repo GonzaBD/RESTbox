@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, Form, Input, Button, Select, Space, message, Divider, Switch, Tabs } from 'antd';
+import { Modal, Form, Input, InputNumber, Button, Select, Space, message, Divider, Switch, Tabs } from 'antd';
 import { useSettings } from '../stores/settings';
 import { useAuth } from '../stores/auth';
 import UserManagement from './UserManagement';
@@ -10,6 +10,7 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
   const [serverUrl, setServerUrl] = useState(settings.serverUrl);
   const [theme, setTheme] = useState(settings.theme);
   const [verifySSL, setVerifySSL] = useState(settings.verifySSL !== false);
+  const [timeoutSec, setTimeoutSec] = useState<number>(Math.round((settings.requestTimeout || 30000) / 1000));
   const [tab, setTab] = useState('general');
   const remote = useAuth(s => s.remote);
   const currentOrgRole = useAuth(s => s.currentOrgRole);
@@ -20,6 +21,7 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
     await settings.setServerUrl(serverUrl);
     settings.setTheme(theme as any);
     settings.setVerifySSL(verifySSL);
+    settings.setRequestTimeout(Math.round((timeoutSec && timeoutSec > 0 ? timeoutSec : 30) * 1000));
     message.success('Configuración guardada');
     onClose();
   };
@@ -51,6 +53,16 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
         </Form.Item>
       </Form>
       <Button onClick={() => { settings.setServerUrl(serverUrl); message.success('URL del servidor guardada'); }}>Guardar URL</Button>
+      <Divider titlePlacement="start" plain>Peticiones</Divider>
+      <Form layout="vertical">
+        <Form.Item
+          label="Timeout de peticiones (segundos)"
+          style={{ marginBottom: 4 }}
+          extra="Tiempo máximo de espera por petición. Por defecto 30 s. Se aplica a todas las peticiones."
+        >
+          <InputNumber min={1} max={600} value={timeoutSec} onChange={v => setTimeoutSec(typeof v === 'number' ? v : 30)} style={{ width: 160 }} />
+        </Form.Item>
+      </Form>
       <Divider titlePlacement="start" plain>Seguridad</Divider>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
         <span>Verificar certificados SSL</span>
@@ -72,7 +84,7 @@ export default function Settings({ open, onClose, onCheckUpdates }: { open: bool
           }
         }}>Buscar actualización</Button>
       </Space>
-      <div style={{ marginTop: 12, fontSize: 11, color: 'var(--rb-text-muted)', textAlign: 'center' }}>Restbox v0.0.36</div>
+      <div style={{ marginTop: 12, fontSize: 11, color: 'var(--rb-text-muted)', textAlign: 'center' }}>Restbox v0.0.37</div>
     </>
   );
 
